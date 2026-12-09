@@ -260,13 +260,10 @@ namespace AxiomNative {
         [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextLength(IntPtr hWnd);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
-        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
-        [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hWnd);
-        [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
-        [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll", SetLastError = true)] private static extern void SwitchToThisWindow(IntPtr hWnd, bool fAltTab);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
@@ -392,15 +389,30 @@ namespace AxiomNative {
         public static bool FocusMediaWindow(string sourceApp, string trackTitle, uint ignorePid) {
             string procHint = MapAppHintToProcess(sourceApp);
             string titleClean = (trackTitle ?? "").Trim().ToLowerInvariant();
-            string titleShort = titleClean.Length > 20 ? titleClean.Substring(0, 20) : titleClean;
+            string titleShort = titleClean.Length > 18 ? titleClean.Substring(0, 18) : titleClean;
             IntPtr bestHwnd = IntPtr.Zero;
             int bestScore = 0;
 
+            const int GWL_EXSTYLE = -20;
+            const long WS_EX_TOOLWINDOW = 0x00000080L;
+
             EnumWindows((hwnd, lParam) => {
                 if (!IsWindowVisible(hwnd)) return true;
+                if (GetAncestor(hwnd, 2) != hwnd) return true; // GA_ROOT only
+
+                long exStyle = GetWinLong(hwnd, GWL_EXSTYLE);
+                if ((exStyle & WS_EX_TOOLWINDOW) != 0) return true;
+
                 uint pid;
                 GetWindowThreadProcessId(hwnd, out pid);
                 if (pid == 0 || (ignorePid != 0 && pid == ignorePid)) return true;
+
+                bool minimized = IsIconic(hwnd);
+                if (!minimized) {
+                    RECT wr;
+                    if (!GetWindowRect(hwnd, out wr)) return true;
+                    if ((wr.Right - wr.Left) < 160 || (wr.Bottom - wr.Top) < 100) return true;
+                }
 
                 int len = GetWindowTextLength(hwnd);
                 if (len <= 0) return true;
@@ -417,19 +429,26 @@ namespace AxiomNative {
                     return true;
                 }
 
+                // Chromium-based browsers: only match real browser windows (never hidden helper windows)
+                if (procName == "chrome" || procName == "msedge" || procName == "brave" || procName == "opera" || procName == "browser") {
+                    var clsSb = new StringBuilder(64);
+                    GetClassName(hwnd, clsSb, clsSb.Capacity);
+                    if (clsSb.ToString() != "Chrome_WidgetWin_1") return true;
+                }
+
                 int score = 0;
                 if (!string.IsNullOrEmpty(titleClean) && winLow.Contains(titleClean)) {
-                    score += 140;
-                } else if (titleShort.Length >= 5 && winLow.Contains(titleShort)) {
-                    score += 105;
+                    score += 150;
+                } else if (titleShort.Length >= 4 && winLow.Contains(titleShort)) {
+                    score += 115;
                 }
 
                 if (!string.IsNullOrEmpty(procHint) && (procName == procHint || procName.Contains(procHint) || procHint.Contains(procName))) {
                     score += 60;
                 }
 
-                if (score > 0 && (winLow.Contains("youtube") || winLow.Contains("spotify") || winLow.Contains("soundcloud") || winLow.Contains("zing") || winLow.Contains("music"))) {
-                    score += 20;
+                if (score > 0 && (winLow.Contains("youtube") || winLow.Contains("spotify") || winLow.Contains("soundcloud") || winLow.Contains("zing") || winLow.Contains("nhaccuatui") || winLow.Contains("music"))) {
+                    score += 25;
                 }
 
                 if (score > bestScore) {
@@ -439,29 +458,11 @@ namespace AxiomNative {
                 return true;
             }, IntPtr.Zero);
 
-            if (bestHwnd == IntPtr.Zero || bestScore < 50) return false;
+            if (bestHwnd == IntPtr.Zero || bestScore < 55) return false;
 
             try {
-                if (IsIconic(bestHwnd)) {
-                    ShowWindow(bestHwnd, 9); // SW_RESTORE
-                } else {
-                    ShowWindow(bestHwnd, 5); // SW_SHOW
-                }
-                IntPtr fg = GetForegroundWindow();
-                uint fgPid;
-                uint fgThread = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out fgPid) : 0;
-                uint curThread = GetCurrentThreadId();
-                uint targetPid;
-                uint targetThread = GetWindowThreadProcessId(bestHwnd, out targetPid);
-
-                if (fgThread != 0 && fgThread != curThread) AttachThreadInput(curThread, fgThread, true);
-                if (targetThread != 0 && targetThread != curThread) AttachThreadInput(curThread, targetThread, true);
-
-                BringWindowToTop(bestHwnd);
-                SetForegroundWindow(bestHwnd);
-
-                if (fgThread != 0 && fgThread != curThread) AttachThreadInput(curThread, fgThread, false);
-                if (targetThread != 0 && targetThread != curThread) AttachThreadInput(curThread, targetThread, false);
+                // Safe native Alt-Tab window switch: never attaches threads, never freezes Chrome, preserves maximized state
+                SwitchToThisWindow(bestHwnd, true);
                 return true;
             } catch {
                 return false;
@@ -617,13 +618,14 @@ function Handle-Command($req) {
                     $dur = [Math]::Max(0, $endS - $startS)
                     if ($dur -gt 1) {
                         $adjPos = $rawPos - $startS
+                        $maxElapsed = $dur + 60
                         if ($mapped -eq 'playing' -and $tl.LastUpdatedTime.Year -gt 2000) {
                             $elapsed = ([DateTimeOffset]::UtcNow - $tl.LastUpdatedTime).TotalSeconds
-                            if ($elapsed -gt 0 -and $elapsed -lt 300) {
+                            if ($elapsed -gt 0 -and $elapsed -lt $maxElapsed) {
                                 $adjPos += $elapsed
                             }
                         }
-                        $posSec = [Math]::Round([Math]::Max(0, [Math]::Min($dur, $adjPos)), 1)
+                        $posSec = [Math]::Round([Math]::Max(0, [Math]::Min($dur, $adjPos)), 2)
                         $durSec = [Math]::Round($dur, 1)
                     }
                 }

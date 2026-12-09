@@ -91,6 +91,7 @@ export function extractTrackSearchQuery(
 interface LrcLibItem {
   trackName?: string;
   artistName?: string;
+  duration?: number;
   syncedLyrics?: string;
   plainLyrics?: string;
 }
@@ -210,16 +211,29 @@ export class LyricsService {
       if (items.length === 0) return undefined;
       const fTrack = foldText(cleanTitle);
       const fArtist = foldText(cleanArtist);
+      const targetDur =
+        typeof media.durationSec === 'number' && media.durationSec > 10 ? media.durationSec : null;
+
       const scored = items
         .filter((it) => Boolean(it.syncedLyrics || it.plainLyrics))
         .map((it) => {
-          let score = it.syncedLyrics ? 40 : 10;
+          let score = it.syncedLyrics ? 45 : 10;
           const itTrack = foldText(it.trackName ?? '');
           const itArtist = foldText(it.artistName ?? '');
           if (itTrack === fTrack) score += 50;
           else if (itTrack.includes(fTrack) || fTrack.includes(itTrack)) score += 25;
-          if (fArtist && (itArtist === fArtist || itArtist.includes(fArtist) || fArtist.includes(itArtist))) {
+          if (
+            fArtist &&
+            (itArtist === fArtist || itArtist.includes(fArtist) || fArtist.includes(itArtist))
+          ) {
             score += 30;
+          }
+          if (targetDur !== null && typeof it.duration === 'number' && it.duration > 10) {
+            const diff = Math.abs(it.duration - targetDur);
+            if (diff <= 3) score += 75;
+            else if (diff <= 8) score += 45;
+            else if (diff <= 15) score += 18;
+            else if (diff > 35) score -= 25;
           }
           return { it, score };
         })
@@ -228,25 +242,54 @@ export class LyricsService {
     };
 
     try {
-      const attempts: URLSearchParams[] = [];
-      if (cleanArtist) {
-        attempts.push(new URLSearchParams({ track_name: cleanTitle, artist_name: cleanArtist }));
-        attempts.push(new URLSearchParams({ q: `${cleanArtist} ${cleanTitle}` }));
-      }
-      attempts.push(new URLSearchParams({ track_name: cleanTitle }));
-      attempts.push(new URLSearchParams({ q: cleanTitle }));
-
       let best: LrcLibItem | undefined;
-      for (const params of attempts) {
-        if (seq !== this.fetchSeq) return this.current;
-        const items = await fetchItems(params);
-        const candidate = pickBest(items);
-        if (candidate?.syncedLyrics) {
-          best = candidate;
-          break;
+
+      // Pass 0: Try LRCLIB's exact duration-matched /api/get when duration is known
+      if (cleanArtist && typeof media.durationSec === 'number' && media.durationSec > 10) {
+        try {
+          const exactParams = new URLSearchParams({
+            track_name: cleanTitle,
+            artist_name: cleanArtist,
+            duration: String(Math.round(media.durationSec)),
+          });
+          const res = await fetch(`https://lrclib.net/api/get?${exactParams.toString()}`, {
+            headers: {
+              'User-Agent':
+                'AxiomIsland/4.4 (https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux)',
+            },
+            signal: AbortSignal.timeout(4500),
+          });
+          if (res.ok) {
+            const exact = (await res.json()) as LrcLibItem;
+            if (exact?.syncedLyrics) {
+              best = exact;
+            }
+          }
+        } catch {
+          // Fall through to search waterfall
         }
-        if (candidate && !best) {
-          best = candidate;
+      }
+
+      if (!best) {
+        const attempts: URLSearchParams[] = [];
+        if (cleanArtist) {
+          attempts.push(new URLSearchParams({ track_name: cleanTitle, artist_name: cleanArtist }));
+          attempts.push(new URLSearchParams({ q: `${cleanArtist} ${cleanTitle}` }));
+        }
+        attempts.push(new URLSearchParams({ track_name: cleanTitle }));
+        attempts.push(new URLSearchParams({ q: cleanTitle }));
+
+        for (const params of attempts) {
+          if (seq !== this.fetchSeq) return this.current;
+          const items = await fetchItems(params);
+          const candidate = pickBest(items);
+          if (candidate?.syncedLyrics) {
+            best = candidate;
+            break;
+          }
+          if (candidate && !best) {
+            best = candidate;
+          }
         }
       }
 

@@ -3,7 +3,6 @@ export const IPC_CHANNELS = {
   GET_INITIAL_STATE: 'island:get-initial-state',
   MEDIA_COMMAND: 'island:media-command',
   MEDIA_FOCUS_SOURCE: 'island:media-focus-source',
-  MEDIA_VIDEO_SOURCE: 'island:media-video-source',
   LYRICS_REFRESH: 'island:lyrics-refresh',
   SET_VOLUME: 'island:set-volume',
   TOGGLE_MUTE: 'island:toggle-mute',

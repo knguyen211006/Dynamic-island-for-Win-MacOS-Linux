@@ -2,7 +2,7 @@ import { exec } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { app, clipboard, desktopCapturer, dialog, ipcMain, nativeImage, shell } from 'electron';
+import { app, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { resolveLanguage, tr } from '../shared/i18n';
 import { IPC_CHANNELS } from '../shared/ipc';
 import type {
@@ -14,7 +14,6 @@ import type {
   LifeDataState,
   MediaControlCommand,
   MediaTrackInfo,
-  MediaVideoSource,
   NotebookEntry,
   QuickSystemAction,
   SmartHomeTile,
@@ -117,51 +116,6 @@ export function registerIpcHandlers(ctx: IpcHandlerContext): void {
     const media = getLatestMedia();
     if (!adapter.focusMediaSource || (!media.sourceApp && !media.title)) return false;
     return adapter.focusMediaSource(media.sourceApp, media.title);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.MEDIA_VIDEO_SOURCE, async (): Promise<MediaVideoSource | null> => {
-    const media = getLatestMedia();
-    try {
-      const sources = await desktopCapturer.getSources({
-        types: ['window'],
-        thumbnailSize: { width: 320, height: 180 },
-        fetchWindowIcons: false,
-      });
-      const titleLow = media.title.trim().toLowerCase();
-      const titleShort = titleLow.slice(0, 18);
-      const appLow = media.sourceApp.trim().toLowerCase();
-
-      let best: Electron.DesktopCapturerSource | null = null;
-      let bestScore = 0;
-
-      for (const src of sources) {
-        const name = src.name.trim();
-        if (!name) continue;
-        const low = name.toLowerCase();
-        if (low === 'axiom island') continue;
-
-        let score = 0;
-        if (titleLow && low.includes(titleLow)) score += 140;
-        else if (titleShort.length >= 5 && low.includes(titleShort)) score += 100;
-        if (appLow && low.includes(appLow)) score += 50;
-        if (low.includes('youtube') || low.includes('spotify') || low.includes('vlc') || low.includes('soundcloud')) {
-          score += 30;
-        }
-        if (score > bestScore) {
-          bestScore = score;
-          best = src;
-        }
-      }
-
-      if (!best || bestScore < 30) return null;
-      return {
-        sourceId: best.id,
-        name: best.name,
-        thumbnailDataUrl: best.thumbnail.toDataURL(),
-      };
-    } catch {
-      return null;
-    }
   });
 
   ipcMain.handle(IPC_CHANNELS.LYRICS_REFRESH, async () => {

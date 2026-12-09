@@ -188,6 +188,7 @@ async function pollTelemetry(): Promise<void> {
 
 let lastFallbackArtKey = '';
 let lastFallbackArtUrl: string | undefined = undefined;
+let lastPosAnchor: { posSec: number; tsMs: number } | null = null;
 
 async function pollMedia(): Promise<void> {
   const next = await adapter.getMediaTrack();
@@ -201,16 +202,35 @@ async function pollMedia(): Promise<void> {
     next.artist !== latestMedia.artist ||
     next.sourceApp !== latestMedia.sourceApp;
 
-  const posChanged =
-    next.positionSec !== undefined &&
-    (latestMedia.positionSec === undefined || Math.abs(next.positionSec - latestMedia.positionSec) >= 0.8);
+  const stateChanged = next.state !== latestMedia.state;
+
+  let posJumped = false;
+  if (typeof next.positionSec === 'number') {
+    if (!lastPosAnchor || trackChanged || stateChanged) {
+      posJumped = true;
+    } else {
+      const expected =
+        latestMedia.state === 'playing'
+          ? lastPosAnchor.posSec + (Date.now() - lastPosAnchor.tsMs) / 1000
+          : lastPosAnchor.posSec;
+      if (Math.abs(next.positionSec - expected) >= 1.4) {
+        posJumped = true;
+      }
+    }
+  } else if (lastPosAnchor && (trackChanged || next.state === 'unavailable')) {
+    lastPosAnchor = null;
+  }
 
   const changed =
     trackChanged ||
-    next.state !== latestMedia.state ||
+    stateChanged ||
     next.artworkUrl !== latestMedia.artworkUrl ||
     next.durationSec !== latestMedia.durationSec ||
-    posChanged;
+    posJumped;
+
+  if (posJumped && typeof next.positionSec === 'number') {
+    lastPosAnchor = { posSec: next.positionSec, tsMs: Date.now() };
+  }
 
   latestMedia = next;
   if (changed) {

@@ -38,12 +38,6 @@ export interface MediaTrackInfo {
   updatedAt: number;
 }
 
-export interface MediaVideoSource {
-  sourceId: string;
-  name: string;
-  thumbnailDataUrl: string;
-}
-
 export interface LyricLine {
   timeSec: number;
   text: string;

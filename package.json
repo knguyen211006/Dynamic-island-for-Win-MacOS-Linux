@@ -1,6 +1,6 @@
 {
   "name": "axiom-island",
-  "version": "4.4.0",
+  "version": "4.4.1",
   "description": "Cross-platform Dynamic Island for Windows, macOS, and Linux with RK4 spring physics, native OS media/telemetry adapters, file drop shelf, and live activity webhook.",
   "main": "dist-electron/main.cjs",
   "homepage": "https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux",

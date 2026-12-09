@@ -1,11 +1,11 @@
 import {
   ExternalLink,
-  Film,
   Headphones,
-  Image as ImageIcon,
+  Minus,
   Music,
   Pause,
   Play,
+  Plus,
   Radio,
   RotateCw,
   SkipBack,
@@ -13,7 +13,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { IslandBridgeApi } from '../../preload';
 import type {
   AudioOutputDevice,
@@ -31,6 +31,10 @@ interface MediaPanelProps {
   lyrics: LyricsPayload | null;
   activeLyricText: string;
   nextLyricText: string;
+  isIntroWait: boolean;
+  lyricOffsetSec: number;
+  onAdjustLyricOffset: (delta: number) => void;
+  onResetLyricOffset: () => void;
   realFft: boolean;
   onToggleRealFft: () => void;
   onFocusSource: () => void;
@@ -54,6 +58,10 @@ export function MediaPanel({
   lyrics,
   activeLyricText,
   nextLyricText,
+  isIntroWait,
+  lyricOffsetSec,
+  onAdjustLyricOffset,
+  onResetLyricOffset,
   realFft,
   onToggleRealFft,
   onFocusSource,
@@ -63,12 +71,7 @@ export function MediaPanel({
   onPlayClick,
 }: MediaPanelProps) {
   const { t } = useI18n();
-  const [visualMode, setVisualMode] = useState<'art' | 'video'>('art');
-  const [videoFallbackThumb, setVideoFallbackThumb] = useState<string>('');
-  const [videoLive, setVideoLive] = useState(false);
-  const [videoStatus, setVideoStatus] = useState<string>('');
   const [lyricsRefreshing, setLyricsRefreshing] = useState(false);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const hasTrack = Boolean(media.title && media.state !== 'unavailable');
   const hasTimeline =
@@ -78,84 +81,6 @@ export function MediaPanel({
   const progressPct = hasTimeline
     ? Math.max(0, Math.min(100, (livePositionSec / (media.durationSec ?? 1)) * 100))
     : 0;
-
-  useEffect(() => {
-    if (visualMode !== 'video' || !hasTrack) {
-      setVideoLive(false);
-      setVideoStatus('');
-      return;
-    }
-
-    let cancelled = false;
-    let stream: MediaStream | null = null;
-    let pollTimer: number | null = null;
-
-    const startVideoCapture = async () => {
-      setVideoStatus(t('Đang kết nối video...', 'Connecting video...'));
-      const src = await bridge.getMediaVideoSource();
-      if (cancelled) return;
-      if (!src) {
-        setVideoLive(false);
-        setVideoFallbackThumb('');
-        setVideoStatus(t('Chưa thấy cửa sổ video', 'No active video window'));
-        return;
-      }
-
-      setVideoFallbackThumb(src.thumbnailDataUrl);
-
-      try {
-        const constraints = {
-          audio: false,
-          video: {
-            mandatory: {
-              chromeMediaSource: 'desktop',
-              chromeMediaSourceId: src.sourceId,
-              maxWidth: 480,
-              maxHeight: 270,
-              maxFrameRate: 24,
-            },
-          },
-        } as unknown as MediaStreamConstraints;
-
-        const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
-        if (cancelled) {
-          mediaStream.getTracks().forEach((tr) => tr.stop());
-          return;
-        }
-        stream = mediaStream;
-        const vid = videoRef.current;
-        if (vid) {
-          vid.srcObject = mediaStream;
-          await vid.play().catch(() => undefined);
-        }
-        setVideoLive(true);
-        setVideoStatus('');
-      } catch {
-        if (cancelled) return;
-        setVideoLive(false);
-        setVideoStatus(t('Xem nhanh ảnh cửa sổ', 'Window snapshot preview'));
-        pollTimer = window.setInterval(async () => {
-          const next = await bridge.getMediaVideoSource();
-          if (!cancelled && next?.thumbnailDataUrl) {
-            setVideoFallbackThumb(next.thumbnailDataUrl);
-          }
-        }, 1200);
-      }
-    };
-
-    void startVideoCapture();
-
-    return () => {
-      cancelled = true;
-      if (pollTimer !== null) window.clearInterval(pollTimer);
-      if (stream) {
-        stream.getTracks().forEach((tr) => tr.stop());
-      }
-      if (videoRef.current) {
-        videoRef.current.srcObject = null;
-      }
-    };
-  }, [visualMode, hasTrack, media.sourceApp, media.title, bridge, t]);
 
   const handleRefreshLyrics = async () => {
     if (!hasTrack || lyricsRefreshing) return;
@@ -176,11 +101,11 @@ export function MediaPanel({
       );
     }
     if (lyrics?.status === 'loading' || lyricsRefreshing) {
-      return t('Đang tìm lời bài hát đồng bộ qua LRCLIB...', 'Searching synced lyrics via LRCLIB...');
+      return t('Đang tìm lời bài hát đồng bộ...', 'Searching synced lyrics...');
     }
     if (lyrics?.status === 'not_found') {
       return t(
-        'Chưa có lời đồng bộ cho bài này — bấm nút làm mới để thử lại',
+        'Chưa có lời đồng bộ cho bài này — bấm làm mới để thử lại',
         'No lyrics found for this track — click refresh to retry',
       );
     }
@@ -190,61 +115,31 @@ export function MediaPanel({
   return (
     <section className="media-panel">
       <div className="media-hero">
-        {(media.artworkUrl || videoFallbackThumb) && (
+        {media.artworkUrl && (
           <div
             className="media-ambient-glow"
-            style={{ backgroundImage: `url(${media.artworkUrl || videoFallbackThumb})` }}
+            style={{ backgroundImage: `url(${media.artworkUrl})` }}
             aria-hidden="true"
           />
         )}
 
-        <div
-          className={`media-visual-stage ${hasTrack ? 'is-clickable' : ''}`}
-          role={hasTrack ? 'button' : undefined}
-          tabIndex={hasTrack ? 0 : undefined}
+        <button
+          type="button"
+          className={`media-art-btn ${hasTrack ? 'is-clickable' : ''}`}
+          disabled={!hasTrack}
           title={
             hasTrack
               ? t(
-                  `Nhấn để mở ${media.sourceApp || 'ứng dụng đang phát'}`,
-                  `Click to focus ${media.sourceApp || 'playing app'}`,
+                  `Nhấn để quay lại ${media.sourceApp || 'nơi đang phát nhạc'}`,
+                  `Click to jump to ${media.sourceApp || 'playing app'}`,
                 )
               : undefined
           }
           onClick={() => {
             if (hasTrack) onFocusSource();
           }}
-          onKeyDown={(e) => {
-            if (hasTrack && (e.key === 'Enter' || e.key === ' ')) {
-              e.preventDefault();
-              onFocusSource();
-            }
-          }}
         >
-          {visualMode === 'video' && hasTrack ? (
-            <>
-              <video
-                ref={videoRef}
-                className={`media-live-video ${videoLive ? 'is-ready' : ''}`}
-                muted
-                playsInline
-                autoPlay
-              />
-              {!videoLive &&
-                (videoFallbackThumb || media.artworkUrl ? (
-                  <img
-                    src={videoFallbackThumb || media.artworkUrl}
-                    alt=""
-                    className="media-cover-img"
-                  />
-                ) : (
-                  <div className="media-orb">
-                    <Film size={22} />
-                  </div>
-                ))}
-              {videoStatus && <span className="media-video-status">{videoStatus}</span>}
-              {videoLive && <span className="media-live-badge">LIVE</span>}
-            </>
-          ) : media.artworkUrl ? (
+          {media.artworkUrl ? (
             <img
               src={media.artworkUrl}
               alt=""
@@ -255,45 +150,12 @@ export function MediaPanel({
               <Music size={24} />
             </div>
           )}
-
           {hasTrack && (
-            <div className="media-stage-hover" aria-hidden="true">
-              <ExternalLink size={12} />
-              <span>{t('Mở nguồn', 'Open App')}</span>
-            </div>
+            <span className="media-art-open-badge" aria-hidden="true">
+              <ExternalLink size={11} />
+            </span>
           )}
-
-          {hasTrack && (
-            <div
-              className="media-mode-switch"
-              onClick={(e) => e.stopPropagation()}
-              onMouseDown={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                className={`media-mode-btn ${visualMode === 'art' ? 'is-active' : ''}`}
-                title={t('Hiển thị ảnh bìa', 'Show cover artwork')}
-                onClick={() => {
-                  onPlayClick();
-                  setVisualMode('art');
-                }}
-              >
-                <ImageIcon size={10} /> {t('Ảnh', 'Art')}
-              </button>
-              <button
-                type="button"
-                className={`media-mode-btn ${visualMode === 'video' ? 'is-active' : ''}`}
-                title={t('Xem trực tiếp video đang phát', 'Live preview of playing video')}
-                onClick={() => {
-                  onPlayClick();
-                  setVisualMode('video');
-                }}
-              >
-                <Film size={10} /> {t('Video', 'Video')}
-              </button>
-            </div>
-          )}
-        </div>
+        </button>
 
         <div className="media-meta-col">
           <div
@@ -303,7 +165,7 @@ export function MediaPanel({
             title={
               hasTrack
                 ? t(
-                    `Nhấn để chuyển tới ${media.sourceApp || 'trình phát đang chạy'}`,
+                    `Nhấn để quay lại ${media.sourceApp || 'nơi đang phát nhạc'}`,
                     `Click to jump to ${media.sourceApp || 'active player'}`,
                   )
                 : undefined
@@ -375,37 +237,83 @@ export function MediaPanel({
         </div>
       </div>
 
-      <div className={`lyrics-card ${activeLyricText ? 'has-lyrics' : ''}`}>
+      <div className={`lyrics-card ${activeLyricText || isIntroWait ? 'has-lyrics' : ''}`}>
         <div className="lyrics-card-head">
           <span className="lyrics-tag">{t('LỜI NHẠC', 'LYRICS')}</span>
-          {lyrics?.status === 'found' && (
-            <span className="lyrics-sync-pill">
-              {lyrics.synced ? t('ĐỒNG BỘ', 'SYNCED') : t('VĂN BẢN', 'PLAIN')}
-            </span>
-          )}
           <div className="lyrics-lines-wrap">
-            {activeLyricText ? (
+            {isIntroWait ? (
+              <>
+                <span className="lyrics-line is-intro">♪ {t('Nhạc dạo...', 'Instrumental...')}</span>
+                {nextLyricText && <span className="lyrics-line is-next">{nextLyricText}</span>}
+              </>
+            ) : activeLyricText ? (
               <>
                 <span key={activeLyricText} className="lyrics-line is-current">
                   {activeLyricText}
                 </span>
-                {nextLyricText && (
-                  <span className="lyrics-line is-next">{nextLyricText}</span>
-                )}
+                {nextLyricText && <span className="lyrics-line is-next">{nextLyricText}</span>}
               </>
             ) : (
               <span className="lyrics-line is-empty">{lyricStatusText()}</span>
             )}
           </div>
+
           {hasTrack && (
-            <button
-              type="button"
-              className={`icon-chip lyrics-refresh-btn ${lyricsRefreshing ? 'is-spinning' : ''}`}
-              title={t('Tìm lại lời bài hát', 'Retry lyrics search')}
-              onClick={() => void handleRefreshLyrics()}
-            >
-              <RotateCw size={11} />
-            </button>
+            <div className="lyrics-actions">
+              {lyrics?.status === 'found' && lyrics.synced && (
+                <div
+                  className="lyrics-offset-group"
+                  title={t(
+                    'Chỉnh khớp lời sớm/trễ nếu MV có đoạn dạo khác bản gốc',
+                    'Nudge lyrics earlier/later to match MV intros',
+                  )}
+                >
+                  <button
+                    type="button"
+                    className="lyrics-nudge-btn"
+                    title={t('Lùi lời 0.5 giây', 'Delay lyrics by 0.5s')}
+                    onClick={() => {
+                      onPlayClick();
+                      onAdjustLyricOffset(-0.5);
+                    }}
+                  >
+                    <Minus size={10} />
+                  </button>
+                  {lyricOffsetSec !== 0 && (
+                    <button
+                      type="button"
+                      className="lyrics-offset-val"
+                      title={t('Nhấn để đặt lại 0s', 'Click to reset to 0s')}
+                      onClick={() => {
+                        onPlayClick();
+                        onResetLyricOffset();
+                      }}
+                    >
+                      {lyricOffsetSec > 0 ? `+${lyricOffsetSec.toFixed(1)}s` : `${lyricOffsetSec.toFixed(1)}s`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="lyrics-nudge-btn"
+                    title={t('Đẩy lời sớm 0.5 giây', 'Advance lyrics by 0.5s')}
+                    onClick={() => {
+                      onPlayClick();
+                      onAdjustLyricOffset(0.5);
+                    }}
+                  >
+                    <Plus size={10} />
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                className={`icon-chip lyrics-refresh-btn ${lyricsRefreshing ? 'is-spinning' : ''}`}
+                title={t('Tìm lại lời bài hát', 'Retry lyrics search')}
+                onClick={() => void handleRefreshLyrics()}
+              >
+                <RotateCw size={11} />
+              </button>
+            </div>
           )}
         </div>
       </div>

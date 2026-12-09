@@ -2,7 +2,7 @@
 
 **Axiom Island** là ứng dụng **Dynamic Island** đa nền tảng chạy nổi ở đỉnh màn hình cho **Windows**, **macOS** và **Linux**, xây dựng bằng **Electron 35**, **React 19**, **TypeScript 5.7**, **Vite 6** và bộ máy vật lý lò xo **RK4** 60fps.
 
-![Version](https://img.shields.io/badge/version-4.4.0-0ea5e9?style=flat-square)
+![Version](https://img.shields.io/badge/version-4.4.1-0ea5e9?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-10b981?style=flat-square)
 ![Electron](https://img.shields.io/badge/Electron-35-47848f?style=flat-square)
 ![React](https://img.shields.io/badge/React-19-61dafb?style=flat-square)
