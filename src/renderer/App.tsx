@@ -248,6 +248,28 @@ export function App() {
   effectiveModeRef.current = effectiveMode;
   const accentPalette = THEME_ACCENT_HEX[settings.theme];
 
+  const reportSpringBounds = useCallback(
+    (moving: boolean) => {
+      const spring = springRef.current;
+      const scale = scaleRef.current;
+      const w = spring.width.value * scale;
+      const h = spring.height.value * scale;
+      const r = spring.radius.value * scale;
+      const pad = moving ? 1.5 : 0;
+      const stageW = window.innerWidth || 820;
+      const x = Math.max(0, (stageW - w) / 2 - pad);
+      const y = Math.max(0, 6 - pad);
+      bridge.reportIslandBounds({
+        x,
+        y,
+        width: w + pad * 2,
+        height: h + pad * 2,
+        radius: Number((r + pad).toFixed(1)),
+      });
+    },
+    [bridge],
+  );
+
   const reportBoundsNow = useCallback(() => {
     const el = islandRef.current;
     if (!el) return;
@@ -281,7 +303,7 @@ export function App() {
       let lastReportTs = 0;
 
       const tick = (now: number) => {
-        const dt = (now - lastTs) / 1000;
+        const dt = Math.min(0.025, Math.max(0.001, (now - lastTs) / 1000));
         lastTs = now;
 
         const spring = springRef.current;
@@ -294,9 +316,9 @@ export function App() {
           el.style.borderRadius = `${spring.radius.value.toFixed(2)}px`;
         }
 
-        if (now - lastReportTs > 16 || !moving) {
+        if (now - lastReportTs >= 14 || !moving) {
           lastReportTs = now;
-          reportBoundsNow();
+          reportSpringBounds(moving);
         }
 
         if (moving) {
@@ -308,7 +330,7 @@ export function App() {
 
       rafRef.current = window.requestAnimationFrame(tick);
     },
-    [reportBoundsNow],
+    [reportSpringBounds],
   );
 
   useEffect(() => {
@@ -317,7 +339,7 @@ export function App() {
 
   useEffect(() => {
     if (effectiveMode === 'expanded') {
-      kickSpring(GEOMETRY_BY_MODE.expanded, 145);
+      kickSpring(GEOMETRY_BY_MODE.expanded, 65);
       return;
     }
     if (breathingPhase) {
@@ -325,19 +347,19 @@ export function App() {
         breathingPhase.expanded
           ? { width: 410, height: 58, radius: 29 }
           : { width: 256, height: 40, radius: 20 },
-        breathingPhase.expanded ? 90 : -70,
+        breathingPhase.expanded ? 45 : -30,
       );
       return;
     }
     if (softbox.active) {
-      kickSpring({ width: 560, height: 54, radius: 27 }, 110);
+      kickSpring({ width: 560, height: 54, radius: 27 }, 55);
       return;
     }
     if (ringingAlarm) {
-      kickSpring({ width: 440, height: 52, radius: 26 }, 160);
+      kickSpring({ width: 440, height: 52, radius: 26 }, 80);
       return;
     }
-    kickSpring(GEOMETRY_BY_MODE[effectiveMode], -75);
+    kickSpring(GEOMETRY_BY_MODE[effectiveMode], -22);
   }, [effectiveMode, breathingPhase, softbox.active, ringingAlarm, kickSpring]);
 
   useEffect(() => {
@@ -482,11 +504,40 @@ export function App() {
     return () => window.clearInterval(id);
   }, [breathingSecs > 0]);
 
+  const [livePosSec, setLivePosSec] = useState<number | null>(null);
+  const posAnchorRef = useRef<{ posSec: number; tsMs: number } | null>(null);
+
+  useEffect(() => {
+    if (typeof media.positionSec === 'number' && Number.isFinite(media.positionSec)) {
+      posAnchorRef.current = { posSec: media.positionSec, tsMs: Date.now() };
+      setLivePosSec(media.positionSec);
+    } else if (media.state === 'unavailable' || !media.title) {
+      posAnchorRef.current = null;
+      setLivePosSec(null);
+    }
+  }, [media.positionSec, media.updatedAt, media.state, media.title]);
+
+  useEffect(() => {
+    if (media.state !== 'playing' || !posAnchorRef.current) return;
+    const id = window.setInterval(() => {
+      const anchor = posAnchorRef.current;
+      if (!anchor) return;
+      const elapsed = (Date.now() - anchor.tsMs) / 1000;
+      const maxDur =
+        typeof media.durationSec === 'number' && media.durationSec > 0
+          ? media.durationSec
+          : Number.POSITIVE_INFINITY;
+      setLivePosSec(Math.min(maxDur, anchor.posSec + elapsed));
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [media.state, media.durationSec]);
+
   useEffect(() => {
     if (!mediaActive || !lyrics || lyrics.lines.length === 0) return;
+    if (lyrics.synced && livePosSec !== null) return;
     const id = window.setInterval(() => setLyricIndex((prev) => (prev + 1) % lyrics.lines.length), 3600);
     return () => window.clearInterval(id);
-  }, [mediaActive, lyrics]);
+  }, [mediaActive, lyrics, livePosSec !== null]);
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -765,8 +816,40 @@ export function App() {
     if (next) void bridge.selectDisplay(next.id);
   };
 
-  const activeLyricText =
-    lyrics && lyrics.lines.length > 0 ? lyrics.lines[lyricIndex % lyrics.lines.length]?.text ?? '' : '';
+  const { activeLyricText, nextLyricText } = useMemo(() => {
+    if (!lyrics || lyrics.status !== 'found' || lyrics.lines.length === 0) {
+      return { activeLyricText: '', nextLyricText: '' };
+    }
+    if (lyrics.synced && livePosSec !== null) {
+      let idx = 0;
+      for (let i = 0; i < lyrics.lines.length; i++) {
+        if (lyrics.lines[i].timeSec <= livePosSec + 0.25) {
+          idx = i;
+        } else {
+          break;
+        }
+      }
+      return {
+        activeLyricText: lyrics.lines[idx]?.text ?? '',
+        nextLyricText: lyrics.lines[idx + 1]?.text ?? '',
+      };
+    }
+    const idx = lyricIndex % lyrics.lines.length;
+    return {
+      activeLyricText: lyrics.lines[idx]?.text ?? '',
+      nextLyricText: lyrics.lines[(idx + 1) % lyrics.lines.length]?.text ?? '',
+    };
+  }, [lyrics, livePosSec, lyricIndex]);
+
+  const handleFocusMediaSource = useCallback(() => {
+    playClick();
+    void bridge.focusMediaSource().then((focused) => {
+      if (focused && !pinned) {
+        setCmdOpen(false);
+        setExpanded(false);
+      }
+    });
+  }, [bridge, pinned, playClick]);
 
   const softboxBg =
     softbox.tone === 'warm'
@@ -779,7 +862,7 @@ export function App() {
     softbox.active && effectiveMode !== 'expanded' && !breathingPhase && !ringingAlarm;
 
   const shellStyle: CSSProperties = {
-    transform: `scale(${settings.scale})`,
+    transform: `translate3d(0, 0, 0) scale(${settings.scale})`,
     transformOrigin: 'top center',
     backgroundColor: isSoftboxPill ? softboxBg : `rgba(9, 11, 16, ${settings.glassOpacity})`,
   };
@@ -977,10 +1060,13 @@ export function App() {
                 <MediaPanel
                   bridge={bridge}
                   media={media}
-                  mediaActive={mediaActive}
+                  livePositionSec={livePosSec}
+                  lyrics={lyrics}
                   activeLyricText={activeLyricText}
+                  nextLyricText={nextLyricText}
                   realFft={realFft}
                   onToggleRealFft={() => setRealFft((v) => !v)}
+                  onFocusSource={handleFocusMediaSource}
                   accentPrimary={accentPalette.primary}
                   telemetry={telemetry}
                   audioOutputs={audioOutputs}

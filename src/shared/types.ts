@@ -32,8 +32,16 @@ export interface MediaTrackInfo {
   album: string;
   sourceApp: string;
   artworkUrl?: string;
+  positionSec?: number;
+  durationSec?: number;
   state: MediaPlaybackState;
   updatedAt: number;
+}
+
+export interface MediaVideoSource {
+  sourceId: string;
+  name: string;
+  thumbnailDataUrl: string;
 }
 
 export interface LyricLine {
@@ -43,6 +51,7 @@ export interface LyricLine {
 
 export interface LyricsPayload {
   trackKey: string;
+  status: 'loading' | 'found' | 'not_found';
   synced: boolean;
   lines: LyricLine[];
   fetchedAt: number;

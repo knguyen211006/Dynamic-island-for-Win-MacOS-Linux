@@ -66,10 +66,10 @@ export interface IslandGeometryTarget {
 }
 
 export const ISLAND_SPRING_PRESET: SpringConfig = {
-  stiffness: 370,
-  damping: 27,
-  mass: 0.92,
-  precision: 0.12,
+  stiffness: 285,
+  damping: 27.5,
+  mass: 0.94,
+  precision: 0.05,
 };
 
 export class IslandGeometrySpring {

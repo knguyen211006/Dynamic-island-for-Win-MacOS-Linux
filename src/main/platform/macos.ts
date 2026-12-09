@@ -38,7 +38,13 @@ if application "Spotify" is running then
       try
         set tArt to artwork url of current track
       end try
-      return "Spotify" & linefeed & pState & linefeed & tName & linefeed & tArtist & linefeed & tAlbum & linefeed & tArt
+      set tPos to 0
+      set tDur to 0
+      try
+        set tPos to player position
+        set tDur to (duration of current track) / 1000
+      end try
+      return "Spotify" & linefeed & pState & linefeed & tName & linefeed & tArtist & linefeed & tAlbum & linefeed & tArt & linefeed & tPos & linefeed & tDur
     end if
   end tell
 end if
@@ -49,7 +55,13 @@ if application "Music" is running then
       set tName to name of current track
       set tArtist to artist of current track
       set tAlbum to album of current track
-      return "Music" & linefeed & pState & linefeed & tName & linefeed & tArtist & linefeed & tAlbum & linefeed & ""
+      set tPos to 0
+      set tDur to 0
+      try
+        set tPos to player position
+        set tDur to duration of current track
+      end try
+      return "Music" & linefeed & pState & linefeed & tName & linefeed & tArtist & linefeed & tAlbum & linefeed & "" & linefeed & tPos & linefeed & tDur
     end if
   end tell
 end if
@@ -85,6 +97,8 @@ export class MacOSAdapter implements PlatformAdapter {
     const rawState = lines[1].toLowerCase();
     const state = rawState === 'playing' ? 'playing' : rawState === 'paused' ? 'paused' : 'stopped';
     const art = lines[5]?.trim();
+    const pos = Number.parseFloat(lines[6] ?? '');
+    const dur = Number.parseFloat(lines[7] ?? '');
 
     return {
       sourceApp,
@@ -93,8 +107,27 @@ export class MacOSAdapter implements PlatformAdapter {
       artist: lines[3] ?? '',
       album: lines[4] ?? '',
       artworkUrl: art && /^https?:\/\//i.test(art) ? art : undefined,
+      positionSec: Number.isFinite(pos) && pos >= 0 ? Math.round(pos * 10) / 10 : undefined,
+      durationSec: Number.isFinite(dur) && dur > 1 ? Math.round(dur * 10) / 10 : undefined,
       updatedAt: Date.now(),
     };
+  }
+
+  public async focusMediaSource(sourceApp: string, _trackTitle: string): Promise<boolean> {
+    const low = (sourceApp || this.activeMediaApp).toLowerCase();
+    const target = low.includes('chrome')
+      ? 'Google Chrome'
+      : low.includes('safari')
+        ? 'Safari'
+        : low.includes('firefox')
+          ? 'Firefox'
+          : low.includes('brave')
+            ? 'Brave Browser'
+            : low.includes('music')
+              ? 'Music'
+              : 'Spotify';
+    const out = await runCmd('osascript', ['-e', `tell application "${target}" to activate`]);
+    return out !== null;
   }
 
   public async sendMediaCommand(command: MediaControlCommand): Promise<boolean> {

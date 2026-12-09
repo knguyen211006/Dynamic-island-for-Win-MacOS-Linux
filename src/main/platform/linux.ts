@@ -101,14 +101,16 @@ export class LinuxAdapter implements PlatformAdapter {
     const out = await runCmd('playerctl', [
       'metadata',
       '--format',
-      '{{status}}\t{{title}}\t{{artist}}\t{{album}}\t{{playerName}}\t{{mpris:artUrl}}',
+      '{{status}}\t{{title}}\t{{artist}}\t{{album}}\t{{playerName}}\t{{mpris:artUrl}}\t{{position}}\t{{mpris:length}}',
     ]);
     if (!out) return emptyMediaTrack();
-    const [statusRaw, title, artist, album, playerName, rawArt] = out.split('\t');
+    const [statusRaw, title, artist, album, playerName, rawArt, rawPos, rawLen] = out.split('\t');
     const lower = (statusRaw ?? '').toLowerCase();
     const state =
       lower === 'playing' ? 'playing' : lower === 'paused' ? 'paused' : 'stopped';
     const artworkUrl = await this.resolveArtUrl(rawArt ?? '');
+    const posUs = Number.parseFloat(rawPos ?? '');
+    const lenUs = Number.parseFloat(rawLen ?? '');
 
     return {
       title: title ?? '',
@@ -116,9 +118,24 @@ export class LinuxAdapter implements PlatformAdapter {
       album: album ?? '',
       sourceApp: playerName ? playerName.charAt(0).toUpperCase() + playerName.slice(1) : 'MPRIS',
       artworkUrl,
+      positionSec: Number.isFinite(posUs) && posUs >= 0 ? Math.round((posUs / 1_000_000) * 10) / 10 : undefined,
+      durationSec: Number.isFinite(lenUs) && lenUs > 1_000_000 ? Math.round((lenUs / 1_000_000) * 10) / 10 : undefined,
       state,
       updatedAt: Date.now(),
     };
+  }
+
+  public async focusMediaSource(sourceApp: string, trackTitle: string): Promise<boolean> {
+    const query = trackTitle.trim().slice(0, 24) || sourceApp.trim();
+    if (!query) return false;
+    const wm = await runCmd('wmctrl', ['-a', query]);
+    if (wm !== null) return true;
+    if (sourceApp.trim()) {
+      const wmApp = await runCmd('wmctrl', ['-a', sourceApp.trim()]);
+      if (wmApp !== null) return true;
+    }
+    const xdo = await runCmd('xdotool', ['search', '--name', query, 'windowactivate']);
+    return xdo !== null;
   }
 
   public async sendMediaCommand(command: MediaControlCommand): Promise<boolean> {

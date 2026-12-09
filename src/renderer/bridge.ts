@@ -105,6 +105,9 @@ function createFallbackBridge(): IslandBridgeApi {
       autoLaunch,
     }),
     sendMediaCommand: async () => true,
+    focusMediaSource: async () => false,
+    getMediaVideoSource: async () => null,
+    refreshLyrics: async () => null,
     setVolume: async (p) => {
       volume = p;
       return { percent: volume, muted };

@@ -28,6 +28,7 @@ export interface PlatformAdapter {
   dispose(): Promise<void>;
   getMediaTrack(): Promise<MediaTrackInfo>;
   sendMediaCommand(command: MediaControlCommand): Promise<boolean>;
+  focusMediaSource?(sourceApp: string, trackTitle: string): Promise<boolean>;
   getBattery(): Promise<BatteryTelemetry>;
   getVolume(): Promise<VolumeState>;
   setVolume(percent: number): Promise<VolumeState>;

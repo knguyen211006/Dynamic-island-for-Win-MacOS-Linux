@@ -220,9 +220,14 @@ export class WindowsAdapter implements PlatformAdapter {
     if (lower.includes('chrome')) return 'Chrome';
     if (lower.includes('msedge')) return 'Edge';
     if (lower.includes('firefox')) return 'Firefox';
+    if (lower.includes('brave')) return 'Brave';
+    if (lower.includes('opera')) return 'Opera';
+    if (lower.includes('coccoc')) return 'Cốc Cốc';
     if (lower.includes('vlc')) return 'VLC';
     if (lower.includes('foobar')) return 'foobar2000';
     if (lower.includes('applemusic') || lower.includes('itunes')) return 'Apple Music';
+    if (lower.includes('musicbee')) return 'MusicBee';
+    if (lower.includes('aimp')) return 'AIMP';
     const tail = rawId.split(/[\\!._]/).filter(Boolean).pop() ?? rawId;
     return tail.replace(/\.exe$/i, '');
   }
@@ -251,12 +256,23 @@ export class WindowsAdapter implements PlatformAdapter {
         ? res.data.artworkUrl
         : undefined;
 
+    const posSec =
+      typeof res.data.positionSec === 'number' && Number.isFinite(res.data.positionSec)
+        ? res.data.positionSec
+        : undefined;
+    const durSec =
+      typeof res.data.durationSec === 'number' && Number.isFinite(res.data.durationSec)
+        ? res.data.durationSec
+        : undefined;
+
     return {
       title: String(res.data.title ?? ''),
       artist: String(res.data.artist ?? ''),
       album: String(res.data.album ?? ''),
       sourceApp: this.normalizeAppName(String(res.data.sourceApp ?? '')),
       artworkUrl: art,
+      positionSec: posSec,
+      durationSec: durSec,
       state,
       updatedAt: Date.now(),
     };
@@ -264,6 +280,15 @@ export class WindowsAdapter implements PlatformAdapter {
 
   public async sendMediaCommand(command: MediaControlCommand): Promise<boolean> {
     const res = await this.rpc('media_cmd', command);
+    return Boolean(res?.ok && res.data?.ok);
+  }
+
+  public async focusMediaSource(sourceApp: string, trackTitle: string): Promise<boolean> {
+    const res = await this.rpc(
+      'media_focus',
+      JSON.stringify({ sourceApp, title: trackTitle, ignorePid: process.pid }),
+      3000,
+    );
     return Boolean(res?.ok && res.data?.ok);
   }
 

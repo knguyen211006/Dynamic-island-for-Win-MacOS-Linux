@@ -18,6 +18,7 @@ import type {
   LyricsPayload,
   MediaControlCommand,
   MediaTrackInfo,
+  MediaVideoSource,
   NotebookEntry,
   PluginDefinition,
   QuickSystemAction,
@@ -31,6 +32,9 @@ import type {
 export interface IslandBridgeApi {
   getInitialState: () => Promise<IslandStateSnapshot>;
   sendMediaCommand: (command: MediaControlCommand) => Promise<boolean>;
+  focusMediaSource: () => Promise<boolean>;
+  getMediaVideoSource: () => Promise<MediaVideoSource | null>;
+  refreshLyrics: () => Promise<LyricsPayload | null>;
   setVolume: (percent: number) => Promise<{ percent: number | null; muted: boolean }>;
   toggleMute: () => Promise<{ percent: number | null; muted: boolean }>;
   toggleMicMute: () => Promise<boolean | null>;
@@ -160,6 +164,9 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
 const api: IslandBridgeApi = {
   getInitialState: () => ipcRenderer.invoke(IPC_CHANNELS.GET_INITIAL_STATE),
   sendMediaCommand: (command) => ipcRenderer.invoke(IPC_CHANNELS.MEDIA_COMMAND, command),
+  focusMediaSource: () => ipcRenderer.invoke(IPC_CHANNELS.MEDIA_FOCUS_SOURCE),
+  getMediaVideoSource: () => ipcRenderer.invoke(IPC_CHANNELS.MEDIA_VIDEO_SOURCE),
+  refreshLyrics: () => ipcRenderer.invoke(IPC_CHANNELS.LYRICS_REFRESH),
   setVolume: (percent) => ipcRenderer.invoke(IPC_CHANNELS.SET_VOLUME, percent),
   toggleMute: () => ipcRenderer.invoke(IPC_CHANNELS.TOGGLE_MUTE),
   toggleMicMute: () => ipcRenderer.invoke(IPC_CHANNELS.TOGGLE_MIC_MUTE),

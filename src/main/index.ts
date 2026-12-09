@@ -186,18 +186,50 @@ async function pollTelemetry(): Promise<void> {
   sendToRenderer(IPC_CHANNELS.TELEMETRY_UPDATE, runtime.telemetry);
 }
 
+let lastFallbackArtKey = '';
+let lastFallbackArtUrl: string | undefined = undefined;
+
 async function pollMedia(): Promise<void> {
   const next = await adapter.getMediaTrack();
-  const changed =
-    next.state !== latestMedia.state ||
+  const trackKey = `${next.title}|${next.artist}|${next.sourceApp}`;
+  if (!next.artworkUrl && next.title && trackKey === lastFallbackArtKey && lastFallbackArtUrl) {
+    next.artworkUrl = lastFallbackArtUrl;
+  }
+
+  const trackChanged =
     next.title !== latestMedia.title ||
     next.artist !== latestMedia.artist ||
-    next.sourceApp !== latestMedia.sourceApp ||
-    next.artworkUrl !== latestMedia.artworkUrl;
+    next.sourceApp !== latestMedia.sourceApp;
+
+  const posChanged =
+    next.positionSec !== undefined &&
+    (latestMedia.positionSec === undefined || Math.abs(next.positionSec - latestMedia.positionSec) >= 0.8);
+
+  const changed =
+    trackChanged ||
+    next.state !== latestMedia.state ||
+    next.artworkUrl !== latestMedia.artworkUrl ||
+    next.durationSec !== latestMedia.durationSec ||
+    posChanged;
+
   latestMedia = next;
   if (changed) {
     sendToRenderer(IPC_CHANNELS.MEDIA_UPDATE, latestMedia);
-    void lyricsService.syncForTrack(latestMedia);
+    if (trackChanged || next.state === 'unavailable') {
+      void lyricsService.syncForTrack(latestMedia);
+    }
+    if (!next.artworkUrl && next.title && next.state !== 'unavailable' && trackKey !== lastFallbackArtKey) {
+      lastFallbackArtKey = trackKey;
+      lastFallbackArtUrl = undefined;
+      void lyricsService.fetchFallbackArtwork(next).then((url) => {
+        if (!url) return;
+        lastFallbackArtUrl = url;
+        if (`${latestMedia.title}|${latestMedia.artist}|${latestMedia.sourceApp}` === trackKey && !latestMedia.artworkUrl) {
+          latestMedia = { ...latestMedia, artworkUrl: url };
+          sendToRenderer(IPC_CHANNELS.MEDIA_UPDATE, latestMedia);
+        }
+      });
+    }
   }
 }
 
@@ -364,12 +396,14 @@ async function bootstrap(): Promise<void> {
     lifeStore,
     lifeActions,
     weatherService,
+    lyricsService,
     calendarService,
     devToolsService,
     lanShareService,
     smartDropService,
     pluginLoader,
     runtime,
+    getLatestMedia: () => latestMedia,
     getInitialSnapshot: (): IslandStateSnapshot => ({
       platform: adapter.platform,
       systemLocale: app.getLocale(),

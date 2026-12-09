@@ -14,6 +14,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 Add-Type -TypeDefinition @"
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -255,6 +256,17 @@ namespace AxiomNative {
         [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextLength(IntPtr hWnd);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+        [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
@@ -357,6 +369,104 @@ namespace AxiomNative {
 
             return ww >= mw - 2 && wh >= mh - 2 && wr.Left <= mi.rcMonitor.Left + 2 && wr.Top <= mi.rcMonitor.Top + 2;
         }
+
+        private static string MapAppHintToProcess(string appHint) {
+            if (string.IsNullOrWhiteSpace(appHint)) return "";
+            string low = appHint.Trim().ToLowerInvariant();
+            if (low.Contains("chrome")) return "chrome";
+            if (low.Contains("edge") || low.Contains("msedge")) return "msedge";
+            if (low.Contains("firefox")) return "firefox";
+            if (low.Contains("brave")) return "brave";
+            if (low.Contains("opera")) return "opera";
+            if (low.Contains("coccoc")) return "browser";
+            if (low.Contains("spotify")) return "spotify";
+            if (low.Contains("vlc")) return "vlc";
+            if (low.Contains("foobar")) return "foobar2000";
+            if (low.Contains("apple music") || low.Contains("applemusic")) return "applemusic";
+            if (low.Contains("itunes")) return "itunes";
+            if (low.Contains("musicbee")) return "musicbee";
+            if (low.Contains("aimp")) return "aimp";
+            return low.Replace(".exe", "");
+        }
+
+        public static bool FocusMediaWindow(string sourceApp, string trackTitle, uint ignorePid) {
+            string procHint = MapAppHintToProcess(sourceApp);
+            string titleClean = (trackTitle ?? "").Trim().ToLowerInvariant();
+            string titleShort = titleClean.Length > 20 ? titleClean.Substring(0, 20) : titleClean;
+            IntPtr bestHwnd = IntPtr.Zero;
+            int bestScore = 0;
+
+            EnumWindows((hwnd, lParam) => {
+                if (!IsWindowVisible(hwnd)) return true;
+                uint pid;
+                GetWindowThreadProcessId(hwnd, out pid);
+                if (pid == 0 || (ignorePid != 0 && pid == ignorePid)) return true;
+
+                int len = GetWindowTextLength(hwnd);
+                if (len <= 0) return true;
+                var sb = new StringBuilder(len + 1);
+                GetWindowText(hwnd, sb, sb.Capacity);
+                string winTitle = sb.ToString();
+                if (string.IsNullOrWhiteSpace(winTitle)) return true;
+                string winLow = winTitle.ToLowerInvariant();
+
+                string procName = "";
+                try {
+                    procName = Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant();
+                } catch {
+                    return true;
+                }
+
+                int score = 0;
+                if (!string.IsNullOrEmpty(titleClean) && winLow.Contains(titleClean)) {
+                    score += 140;
+                } else if (titleShort.Length >= 5 && winLow.Contains(titleShort)) {
+                    score += 105;
+                }
+
+                if (!string.IsNullOrEmpty(procHint) && (procName == procHint || procName.Contains(procHint) || procHint.Contains(procName))) {
+                    score += 60;
+                }
+
+                if (score > 0 && (winLow.Contains("youtube") || winLow.Contains("spotify") || winLow.Contains("soundcloud") || winLow.Contains("zing") || winLow.Contains("music"))) {
+                    score += 20;
+                }
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestHwnd = hwnd;
+                }
+                return true;
+            }, IntPtr.Zero);
+
+            if (bestHwnd == IntPtr.Zero || bestScore < 50) return false;
+
+            try {
+                if (IsIconic(bestHwnd)) {
+                    ShowWindow(bestHwnd, 9); // SW_RESTORE
+                } else {
+                    ShowWindow(bestHwnd, 5); // SW_SHOW
+                }
+                IntPtr fg = GetForegroundWindow();
+                uint fgPid;
+                uint fgThread = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out fgPid) : 0;
+                uint curThread = GetCurrentThreadId();
+                uint targetPid;
+                uint targetThread = GetWindowThreadProcessId(bestHwnd, out targetPid);
+
+                if (fgThread != 0 && fgThread != curThread) AttachThreadInput(curThread, fgThread, true);
+                if (targetThread != 0 && targetThread != curThread) AttachThreadInput(curThread, targetThread, true);
+
+                BringWindowToTop(bestHwnd);
+                SetForegroundWindow(bestHwnd);
+
+                if (fgThread != 0 && fgThread != curThread) AttachThreadInput(curThread, fgThread, false);
+                if (targetThread != 0 && targetThread != curThread) AttachThreadInput(curThread, targetThread, false);
+                return true;
+            } catch {
+                return false;
+            }
+        }
     }
 }
 "@ -Language CSharp
@@ -364,6 +474,7 @@ namespace AxiomNative {
 $script:SmtcReady = $false
 $script:LastThumbKey = ''
 $script:LastThumbDataUrl = ''
+$script:ThumbRetryCount = 0
 $script:PrevNetRx = [int64]0
 $script:PrevNetTx = [int64]0
 $script:PrevNetTs = [DateTime]::UtcNow
@@ -371,10 +482,15 @@ $script:PrevNetTs = [DateTime]::UtcNow
 try {
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
     $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime]
-    $null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType=WindowsRuntime]
+    $null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType=WindowsRuntime]
+    $null = [Windows.Storage.Streams.IRandomAccessStream, Windows.Storage.Streams, ContentType=WindowsRuntime]
+    $null = [Windows.Storage.Streams.IInputStream, Windows.Storage.Streams, ContentType=WindowsRuntime]
     $script:AsTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
         $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq ('IAsyncOperation' + [char]96 + '1')
     })[0]
+    $script:AsStreamForReadMethod = [System.IO.WindowsRuntimeStreamExtensions].GetMethods() | Where-Object {
+        $_.Name -eq 'AsStreamForRead' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IInputStream'
+    } | Select-Object -First 1
     $script:SmtcReady = $true
 } catch {
     $script:SmtcReady = $false
@@ -397,25 +513,38 @@ function Get-CurrentMediaSession() {
 }
 
 function Read-ThumbnailDataUrl($thumbRef) {
-    if ($null -eq $thumbRef) { return '' }
+    if ($null -eq $thumbRef -or $null -eq $script:AsStreamForReadMethod) { return '' }
+    $stream = $null
+    $netStream = $null
+    $ms = $null
     try {
         $stream = Invoke-WinRTAwait ($thumbRef.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
         if ($null -eq $stream) { return '' }
-        $size = [uint32][Math]::Min($stream.Size, 524288)
-        if ($size -eq 0) {
-            $stream.Dispose()
-            return ''
+        $netStream = $script:AsStreamForReadMethod.Invoke($null, @($stream))
+        if ($null -eq $netStream) { return '' }
+        $ms = New-Object System.IO.MemoryStream
+        $buf = New-Object byte[] 16384
+        $total = 0
+        $maxBytes = 786432
+        while ($total -lt $maxBytes) {
+            $read = $netStream.Read($buf, 0, [Math]::Min($buf.Length, $maxBytes - $total))
+            if ($read -le 0) { break }
+            $ms.Write($buf, 0, $read)
+            $total += $read
         }
-        $reader = [Windows.Storage.Streams.DataReader]::new($stream.GetInputStreamAt(0))
-        $loaded = Invoke-WinRTAwait ($reader.LoadAsync($size)) ([uint32])
-        $bytes = New-Object byte[] $loaded
-        $reader.ReadBytes($bytes)
-        $contentType = if ($stream.ContentType) { [string]$stream.ContentType } else { 'image/png' }
-        $reader.Dispose()
-        $stream.Dispose()
+        if ($total -le 0) { return '' }
+        $bytes = $ms.ToArray()
+        $contentType = 'image/jpeg'
+        if ($bytes.Length -ge 4 -and $bytes[0] -eq 0x89 -and $bytes[1] -eq 0x50) { $contentType = 'image/png' }
+        elseif ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xD8) { $contentType = 'image/jpeg' }
+        elseif ($bytes.Length -ge 12 -and $bytes[0] -eq 0x52 -and $bytes[1] -eq 0x49 -and $bytes[8] -eq 0x57) { $contentType = 'image/webp' }
         return ('data:' + $contentType + ';base64,' + [Convert]::ToBase64String($bytes))
     } catch {
         return ''
+    } finally {
+        if ($null -ne $ms) { try { $ms.Dispose() } catch {} }
+        if ($null -ne $netStream) { try { $netStream.Dispose() } catch {} }
+        if ($null -ne $stream) { try { ([System.IDisposable]$stream).Dispose() } catch {} }
     }
 }
 
@@ -447,7 +576,8 @@ function Handle-Command($req) {
             if ($null -eq $session) {
                 $script:LastThumbKey = ''
                 $script:LastThumbDataUrl = ''
-                return @{ state = 'unavailable'; title = ''; artist = ''; album = ''; sourceApp = ''; artworkUrl = '' }
+                $script:ThumbRetryCount = 0
+                return @{ state = 'unavailable'; title = ''; artist = ''; album = ''; sourceApp = ''; artworkUrl = ''; positionSec = $null; durationSec = $null }
             }
             $propsOp = $session.TryGetMediaPropertiesAsync()
             $props = Invoke-WinRTAwait $propsOp ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
@@ -468,8 +598,36 @@ function Handle-Command($req) {
             $thumbKey = $title + '|' + $artist + '|' + $appId
             if ($thumbKey -ne $script:LastThumbKey) {
                 $script:LastThumbKey = $thumbKey
-                $script:LastThumbDataUrl = if ($props -and $props.Thumbnail) { Read-ThumbnailDataUrl $props.Thumbnail } else { '' }
+                $script:LastThumbDataUrl = ''
+                $script:ThumbRetryCount = 0
             }
+            if ([string]::IsNullOrEmpty($script:LastThumbDataUrl) -and $script:ThumbRetryCount -lt 5 -and $props -and $props.Thumbnail) {
+                $script:ThumbRetryCount++
+                $script:LastThumbDataUrl = Read-ThumbnailDataUrl $props.Thumbnail
+            }
+
+            $posSec = $null
+            $durSec = $null
+            try {
+                $tl = $session.GetTimelineProperties()
+                if ($null -ne $tl) {
+                    $endS = $tl.EndTime.TotalSeconds
+                    $startS = $tl.StartTime.TotalSeconds
+                    $rawPos = $tl.Position.TotalSeconds
+                    $dur = [Math]::Max(0, $endS - $startS)
+                    if ($dur -gt 1) {
+                        $adjPos = $rawPos - $startS
+                        if ($mapped -eq 'playing' -and $tl.LastUpdatedTime.Year -gt 2000) {
+                            $elapsed = ([DateTimeOffset]::UtcNow - $tl.LastUpdatedTime).TotalSeconds
+                            if ($elapsed -gt 0 -and $elapsed -lt 300) {
+                                $adjPos += $elapsed
+                            }
+                        }
+                        $posSec = [Math]::Round([Math]::Max(0, [Math]::Min($dur, $adjPos)), 1)
+                        $durSec = [Math]::Round($dur, 1)
+                    }
+                }
+            } catch {}
 
             return @{
                 state = $mapped
@@ -478,7 +636,17 @@ function Handle-Command($req) {
                 album = $album
                 sourceApp = $appId
                 artworkUrl = $script:LastThumbDataUrl
+                positionSec = $posSec
+                durationSec = $durSec
             }
+        }
+        'media_focus' {
+            $payload = $req.arg | ConvertFrom-Json
+            $src = if ($payload -and $payload.sourceApp) { [string]$payload.sourceApp } else { '' }
+            $ttl = if ($payload -and $payload.title) { [string]$payload.title } else { '' }
+            $ign = if ($payload -and $payload.ignorePid) { [uint32]$payload.ignorePid } else { [uint32]0 }
+            $ok = [AxiomNative.WindowProbe]::FocusMediaWindow($src, $ttl, $ign)
+            return @{ ok = [bool]$ok }
         }
         'media_cmd' {
             $session = Get-CurrentMediaSession
