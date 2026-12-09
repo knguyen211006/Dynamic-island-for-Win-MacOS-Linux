@@ -10,6 +10,23 @@
 
 ---
 
+## Tải xuống nhanh (Không cần cài code)
+
+Bấm trực tiếp vào bộ cài đúng hệ điều hành của bạn để tải về và sử dụng ngay — không cần cài Node.js hay chạy lệnh:
+
+[![Tải bản mới nhất trên GitHub Releases](https://img.shields.io/badge/GitHub%20Releases-T%E1%BA%A3i%20b%E1%BA%A3n%20m%E1%BB%9Bi%20nh%E1%BA%A5t-2563eb?style=for-the-badge&logo=github)](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest)
+
+| Hệ điều hành | Phiên bản tải trực tiếp (1-click) | Hướng dẫn mở nhanh |
+| --- | --- | --- |
+| **Windows 10 / 11 (x64)** | [**Tải bản cài đặt (.exe)**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Windows-Setup.exe) • [**Bản Portable (.exe)**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Windows-Portable.exe) | Mở file `.exe` để cài hoặc chạy thẳng bản Portable. Nếu Windows SmartScreen hiện cảnh báo, chọn **More info → Run anyway**. |
+| **macOS (Apple Silicon M1–M4)** | [**Tải macOS ARM64 (.dmg)**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-macOS-arm64.dmg) | Mở `.dmg`, kéo **Axiom Island** vào `Applications`. Nếu macOS chặn app chưa ký, chạy `xattr -cr "/Applications/Axiom Island.app"`. |
+| **macOS (Intel)** | [**Tải macOS Intel (.dmg)**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-macOS-x64.dmg) | Mở `.dmg`, kéo **Axiom Island** vào `Applications`. |
+| **Linux (Ubuntu / Debian / Khác)** | [**AppImage x64**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Linux-x86_64.AppImage) • [**AppImage ARM64**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Linux-arm64.AppImage) • [**Gói .deb (x64)**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Linux-amd64.deb) • [**Archive .tar.gz**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Linux-x64.tar.gz) | AppImage: `chmod +x Axiom-Island-Linux-x86_64.AppImage && ./Axiom-Island-Linux-x86_64.AppImage`<br>Ubuntu/Debian: `sudo apt install ./Axiom-Island-Linux-amd64.deb` |
+
+> Xem toàn bộ danh sách file phát hành và lịch sử phiên bản tại trang [**Releases**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases).
+
+---
+
 ## Điểm nổi bật
 
 - **Chuyển động lò xo RK4 mượt mà**: Tự động biến đổi giữa 3 trạng thái `idle` → `compact` → `expanded`, hỗ trợ đổi tỷ lệ hiển thị (`85% – 112%`), đa màn hình, tự ẩn khi mở ứng dụng toàn màn hình và click ra ngoài desktop để tự thu gọn (có nút ghim khi cần giữ mở).

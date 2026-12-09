@@ -3,7 +3,12 @@
   "version": "4.3.0",
   "description": "Cross-platform Dynamic Island for Windows, macOS, and Linux with RK4 spring physics, native OS media/telemetry adapters, file drop shelf, and live activity webhook.",
   "main": "dist-electron/main.cjs",
-  "author": "Axiom",
+  "homepage": "https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux.git"
+  },
+  "author": "Khoi Nguyen <knguyen211006@users.noreply.github.com>",
   "license": "MIT",
   "scripts": {
     "dev:renderer": "vite",
