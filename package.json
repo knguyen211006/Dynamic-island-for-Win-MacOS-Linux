@@ -1,0 +1,43 @@
+{
+  "name": "axiom-island",
+  "version": "4.3.0",
+  "description": "Cross-platform Dynamic Island for Windows, macOS, and Linux with RK4 spring physics, native OS media/telemetry adapters, file drop shelf, and live activity webhook.",
+  "main": "dist-electron/main.cjs",
+  "author": "Axiom",
+  "license": "MIT",
+  "scripts": {
+    "dev:renderer": "vite",
+    "build:electron": "tsup",
+    "watch:electron": "tsup --watch",
+    "dev": "concurrently -k -n VITE,MAIN,APP -c cyan,magenta,green \"pnpm dev:renderer\" \"pnpm watch:electron\" \"wait-on http://127.0.0.1:5173 dist-electron/main.cjs dist-electron/preload.cjs && node scripts/launch-electron.mjs --dev\"",
+    "typecheck": "tsc --noEmit",
+    "build:renderer": "vite build",
+    "build": "pnpm typecheck && pnpm build:electron && pnpm build:renderer",
+    "start": "pnpm build && node scripts/launch-electron.mjs",
+    "pack": "pnpm build && electron-builder --dir",
+    "dist:win": "pnpm build && electron-builder --win",
+    "dist:mac": "pnpm build && electron-builder --mac",
+    "dist:linux": "pnpm build && electron-builder --linux",
+    "dist:linux:tar": "pnpm build && electron-builder --linux tar.gz"
+  },
+  "dependencies": {
+    "lucide-react": "^0.475.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8",
+    "tsup": "^8.4.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0",
+    "wait-on": "^8.0.2"
+  }
+}

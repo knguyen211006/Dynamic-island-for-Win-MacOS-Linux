@@ -1,0 +1,110 @@
+export const IPC_CHANNELS = {
+  // Renderer -> Main (invoke)
+  GET_INITIAL_STATE: 'island:get-initial-state',
+  MEDIA_COMMAND: 'island:media-command',
+  SET_VOLUME: 'island:set-volume',
+  TOGGLE_MUTE: 'island:toggle-mute',
+  TOGGLE_MIC_MUTE: 'island:toggle-mic-mute',
+  SET_BRIGHTNESS: 'island:set-brightness',
+  LIST_AUDIO_OUTPUTS: 'island:list-audio-outputs',
+  SET_AUDIO_OUTPUT: 'island:set-audio-output',
+  RUN_QUICK_ACTION: 'island:run-quick-action',
+  SET_AUTO_LAUNCH: 'island:set-auto-launch',
+  TOGGLE_CAFFEINE: 'island:toggle-caffeine',
+  SET_CAFFEINE: 'island:set-caffeine',
+  RUN_OCR_CLIPBOARD: 'island:run-ocr-clipboard',
+  RUN_OCR_FILE: 'island:run-ocr-file',
+  OPEN_EXTERNAL_URL: 'island:open-external-url',
+
+  // Shelf & Smart Drop & LAN Share
+  SHELF_ADD_PATHS: 'island:shelf-add-paths',
+  SHELF_PICK_FILES: 'island:shelf-pick-files',
+  SHELF_OPEN_FILE: 'island:shelf-open-file',
+  SHELF_REVEAL_FILE: 'island:shelf-reveal-file',
+  SHELF_REMOVE_FILE: 'island:shelf-remove-file',
+  SHELF_CLEAR: 'island:shelf-clear',
+  SHELF_ZIP_FILES: 'island:shelf-zip-files',
+  SHELF_READ_IMAGE_DATA_URL: 'island:shelf-read-image-data-url',
+  SHELF_SAVE_PROCESSED_IMAGE: 'island:shelf-save-processed-image',
+  LAN_SHARE_START: 'island:lan-share-start',
+  LAN_SHARE_STOP: 'island:lan-share-stop',
+
+  // Notebook & Voice Memos
+  NOTES_CREATE: 'island:notes-create',
+  NOTES_UPDATE: 'island:notes-update',
+  NOTES_TOGGLE_PIN: 'island:notes-toggle-pin',
+  NOTES_DELETE: 'island:notes-delete',
+  NOTES_EXPORT_MD: 'island:notes-export-md',
+  VOICE_MEMO_SAVE: 'island:voice-memo-save',
+  VOICE_MEMO_READ: 'island:voice-memo-read',
+  VOICE_MEMO_DELETE: 'island:voice-memo-delete',
+  VOICE_MEMO_REVEAL: 'island:voice-memo-reveal',
+
+  // Life Utilities (v4.0)
+  LIFE_UPDATE: 'island:life-update',
+  LIFE_GENERATE_QR: 'island:life-generate-qr',
+  LIFE_TRANSLATE: 'island:life-translate',
+  LIFE_TRIGGER_SMART_HOME: 'island:life-trigger-smart-home',
+  LIFE_PICK_PHOTO: 'island:life-pick-photo',
+  READ_CLIPBOARD_TEXT: 'island:read-clipboard-text',
+
+  // Clipboard
+  CLIP_COPY_ITEM: 'island:clip-copy-item',
+  CLIP_TOGGLE_PIN: 'island:clip-toggle-pin',
+  CLIP_REMOVE_ITEM: 'island:clip-remove-item',
+  CLIP_CLEAR: 'island:clip-clear',
+
+  // Calendar & Weather
+  CALENDAR_ADD_MEETING: 'island:calendar-add-meeting',
+  CALENDAR_REMOVE_MEETING: 'island:calendar-remove-meeting',
+  CALENDAR_REFRESH: 'island:calendar-refresh',
+  WEATHER_REFRESH: 'island:weather-refresh',
+
+  // Dev Tools (Ports & Docker)
+  DEV_LIST_PORTS: 'island:dev-list-ports',
+  DEV_KILL_PID: 'island:dev-kill-pid',
+  DEV_LIST_DOCKER: 'island:dev-list-docker',
+  DEV_DOCKER_ACTION: 'island:dev-docker-action',
+
+  // Plugins & Settings
+  PLUGINS_RELOAD: 'island:plugins-reload',
+  PLUGINS_RUN: 'island:plugins-run',
+  PLUGINS_OPEN_FOLDER: 'island:plugins-open-folder',
+  SETTINGS_UPDATE: 'island:settings-update',
+  SETTINGS_EXPORT_JSON: 'island:settings-export-json',
+  SETTINGS_IMPORT_JSON: 'island:settings-import-json',
+
+  // Activities & Window
+  ACTIVITY_PUSH: 'island:activity-push',
+  ACTIVITY_DISMISS: 'island:activity-dismiss',
+  SELECT_DISPLAY: 'island:select-display',
+  SET_POINTER_PASSTHROUGH: 'island:set-pointer-passthrough',
+  SET_EXPANDED_STATE: 'island:set-expanded-state',
+  SET_SUPPRESS_BLUR: 'island:set-suppress-blur',
+  REPORT_ISLAND_BOUNDS: 'island:report-bounds',
+  COPY_TO_CLIPBOARD: 'island:copy-to-clipboard',
+  START_NATIVE_DRAG: 'island:start-native-drag',
+
+  // Main -> Renderer (send events)
+  TELEMETRY_UPDATE: 'island:event-telemetry',
+  MEDIA_UPDATE: 'island:event-media',
+  LYRICS_UPDATE: 'island:event-lyrics',
+  AUDIO_OUTPUTS_UPDATE: 'island:event-audio-outputs',
+  BLUETOOTH_UPDATE: 'island:event-bluetooth',
+  WEATHER_UPDATE: 'island:event-weather',
+  MEETINGS_UPDATE: 'island:event-meetings',
+  NOTES_UPDATE_EVENT: 'island:event-notes',
+  VOICE_MEMOS_UPDATE: 'island:event-voice-memos',
+  LIFE_UPDATE_EVENT: 'island:event-life',
+  ACTIVITIES_UPDATE: 'island:event-activities',
+  SHELF_UPDATE: 'island:event-shelf',
+  CLIPBOARD_UPDATE: 'island:event-clipboard',
+  LAN_SHARE_UPDATE: 'island:event-lan-share',
+  PLUGINS_UPDATE: 'island:event-plugins',
+  SETTINGS_UPDATE_EVENT: 'island:event-settings',
+  CAFFEINE_UPDATE: 'island:event-caffeine',
+  DISPLAYS_UPDATE: 'island:event-displays',
+  TOGGLE_EXPAND_SHORTCUT: 'island:event-toggle-expand',
+  COLLAPSE_ISLAND: 'island:event-collapse',
+  PEEK_OPEN: 'island:event-peek-open',
+} as const;

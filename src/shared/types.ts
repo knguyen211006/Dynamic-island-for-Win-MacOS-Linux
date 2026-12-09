@@ -1,0 +1,346 @@
+export type SupportedPlatform = 'win32' | 'darwin' | 'linux';
+
+export type IslandMode = 'idle' | 'compact' | 'expanded';
+
+export type ExpandedTab =
+  | 'media'
+  | 'notes'
+  | 'life'
+  | 'system'
+  | 'timer'
+  | 'shelf'
+  | 'tools'
+  | 'settings';
+
+export type LifeSubTab = 'finance' | 'daily' | 'quick' | 'fun';
+
+export type ToolsSubTab = 'clip' | 'camera' | 'dev' | 'live' | 'plugins';
+
+export type AccentTheme = 'cyan' | 'emerald' | 'amber' | 'rose';
+
+export type IslandPosition = 'left' | 'center' | 'right';
+
+export type AppLanguage = 'system' | 'vi' | 'en';
+
+export type ResolvedLanguage = 'vi' | 'en';
+
+export type MediaPlaybackState = 'playing' | 'paused' | 'stopped' | 'unavailable';
+
+export interface MediaTrackInfo {
+  title: string;
+  artist: string;
+  album: string;
+  sourceApp: string;
+  artworkUrl?: string;
+  state: MediaPlaybackState;
+  updatedAt: number;
+}
+
+export interface LyricLine {
+  timeSec: number;
+  text: string;
+}
+
+export interface LyricsPayload {
+  trackKey: string;
+  synced: boolean;
+  lines: LyricLine[];
+  fetchedAt: number;
+}
+
+export interface AudioOutputDevice {
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
+
+export interface BluetoothDeviceInfo {
+  id: string;
+  name: string;
+  connected: boolean;
+  batteryPercent: number | null;
+}
+
+export interface BatteryTelemetry {
+  hasBattery: boolean;
+  percent: number;
+  charging: boolean;
+}
+
+export interface SystemTelemetry {
+  platform: SupportedPlatform;
+  arch: string;
+  hostname: string;
+  cpuPercent: number;
+  coreLoads: number[];
+  memoryUsedGb: number;
+  memoryTotalGb: number;
+  memoryPercent: number;
+  uptimeSeconds: number;
+  battery: BatteryTelemetry;
+  volumePercent: number | null;
+  muted: boolean;
+  micMuted: boolean | null;
+  brightnessPercent: number | null;
+  netRxBytesPerSec: number;
+  netTxBytesPerSec: number;
+  timestamp: number;
+}
+
+export interface WeatherInfo {
+  city: string;
+  tempC: number;
+  condition: string;
+  code: number;
+  humidity: number;
+  rainAlert: boolean;
+  updatedAt: number;
+}
+
+export interface CalendarMeeting {
+  id: string;
+  title: string;
+  startAt: number;
+  endAt: number;
+  joinUrl?: string;
+  source: 'ics' | 'local';
+}
+
+export interface NotebookEntry {
+  id: string;
+  title: string;
+  content: string;
+  pinned: boolean;
+  updatedAt: number;
+  createdAt: number;
+}
+
+export interface VoiceMemoEntry {
+  id: string;
+  title: string;
+  filePath: string;
+  durationSec: number;
+  createdAt: number;
+}
+
+export interface VietQrProfile {
+  bankBin: string;
+  bankName: string;
+  accountNo: string;
+  accountName: string;
+}
+
+export interface ExpenseEntry {
+  id: string;
+  amountVnd: number;
+  note: string;
+  createdAt: number;
+}
+
+export interface SubscriptionEntry {
+  id: string;
+  name: string;
+  amountVnd: number;
+  billingDay: number; // 1..31
+}
+
+export interface CountdownEvent {
+  id: string;
+  title: string;
+  targetDateIso: string; // YYYY-MM-DD
+}
+
+export interface HabitEntry {
+  id: string;
+  name: string;
+  completedDates: string[]; // YYYY-MM-DD
+}
+
+export interface WorldClockCity {
+  id: string;
+  label: string;
+  timeZone: string;
+}
+
+export interface SmartAlarmEntry {
+  id: string;
+  label: string;
+  triggerAt: number;
+  fired: boolean;
+}
+
+export interface TallyCounterEntry {
+  id: string;
+  name: string;
+  count: number;
+}
+
+export interface SmartHomeTile {
+  id: string;
+  name: string;
+  url: string;
+  method: 'GET' | 'POST';
+  body?: string;
+  authHeader?: string;
+}
+
+export interface PinnedPhotoEntry {
+  id: string;
+  label: string;
+  dataUrl: string;
+}
+
+export interface LifeDataState {
+  vietQr: VietQrProfile;
+  monthlyBudgetVnd: number;
+  expenses: ExpenseEntry[];
+  subscriptions: SubscriptionEntry[];
+  countdowns: CountdownEvent[];
+  habits: HabitEntry[];
+  worldClocks: WorldClockCity[];
+  alarms: SmartAlarmEntry[];
+  spinnerOptions: string[];
+  tallies: TallyCounterEntry[];
+  smartHome: SmartHomeTile[];
+  pinnedPhotos: PinnedPhotoEntry[];
+  wifiProfile: { ssid: string; password: string; security: 'WPA' | 'WEP' | 'nopass' };
+}
+
+export interface ListeningPortInfo {
+  port: number;
+  pid: number;
+  processName: string;
+  address: string;
+}
+
+export interface DockerContainerInfo {
+  id: string;
+  name: string;
+  image: string;
+  status: string;
+  running: boolean;
+}
+
+export interface LanShareSession {
+  active: boolean;
+  url: string;
+  qrDataUrl: string;
+  fileName: string;
+  expiresAt: number;
+}
+
+export interface PluginDefinition {
+  id: string;
+  name: string;
+  description: string;
+  badge?: string;
+  actionType: 'url' | 'activity' | 'command';
+  target: string;
+  enabled: boolean;
+}
+
+export interface IslandSettings {
+  language: AppLanguage;
+  theme: AccentTheme;
+  position: IslandPosition;
+  scale: number;
+  glassOpacity: number;
+  soundEffects: boolean;
+  hoverToPeek: boolean;
+  autoHideFullscreen: boolean;
+  showWeatherInIdle: boolean;
+  showLyricsInCompact: boolean;
+  weatherCity: string;
+  calendarIcsUrl: string;
+  toggleShortcut: string;
+}
+
+export type ActivitySeverity = 'info' | 'success' | 'warning' | 'accent';
+
+export interface LiveActivity {
+  id: string;
+  title: string;
+  subtitle?: string;
+  source: string;
+  severity: ActivitySeverity;
+  progress?: number;
+  priority: number;
+  createdAt: number;
+  expiresAt?: number;
+}
+
+export interface ShelfFileItem {
+  id: string;
+  name: string;
+  path: string;
+  sizeBytes: number;
+  extension: string;
+  isDirectory: boolean;
+  addedAt: number;
+}
+
+export interface ClipboardItem {
+  id: string;
+  text: string;
+  preview: string;
+  pinned: boolean;
+  copiedAt: number;
+}
+
+export interface DisplayDescriptor {
+  id: number;
+  label: string;
+  width: number;
+  height: number;
+  scaleFactor: number;
+  isPrimary: boolean;
+  isActive: boolean;
+}
+
+export interface IslandRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius?: number;
+}
+
+export type QuickSystemAction = 'screenshot' | 'lock';
+
+export interface IslandStateSnapshot {
+  platform: SupportedPlatform;
+  systemLocale: string;
+  telemetry: SystemTelemetry;
+  media: MediaTrackInfo;
+  lyrics: LyricsPayload | null;
+  audioOutputs: AudioOutputDevice[];
+  bluetooth: BluetoothDeviceInfo[];
+  weather: WeatherInfo | null;
+  meetings: CalendarMeeting[];
+  notes: NotebookEntry[];
+  voiceMemos: VoiceMemoEntry[];
+  life: LifeDataState;
+  activities: LiveActivity[];
+  shelf: ShelfFileItem[];
+  clipboard: ClipboardItem[];
+  displays: DisplayDescriptor[];
+  plugins: PluginDefinition[];
+  lanShare: LanShareSession | null;
+  settings: IslandSettings;
+  caffeineActive: boolean;
+  webhookPort: number;
+  autoLaunch: boolean;
+}
+
+export type MediaControlCommand = 'play-pause' | 'next' | 'previous';
+
+export interface ActivityPayloadInput {
+  id?: string;
+  title: string;
+  subtitle?: string;
+  source?: string;
+  severity?: ActivitySeverity;
+  progress?: number;
+  priority?: number;
+  ttlMs?: number;
+}

@@ -1,0 +1,165 @@
+# Axiom Island — Dynamic Island cho Windows, macOS & Linux
+
+**Axiom Island** là ứng dụng **Dynamic Island** đa nền tảng chạy nổi ở đỉnh màn hình cho **Windows**, **macOS** và **Linux**, xây dựng bằng **Electron 35**, **React 19**, **TypeScript 5.7**, **Vite 6** và bộ máy vật lý lò xo **RK4** 60fps.
+
+![Version](https://img.shields.io/badge/version-4.3.0-0ea5e9?style=flat-square)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-10b981?style=flat-square)
+![Electron](https://img.shields.io/badge/Electron-35-47848f?style=flat-square)
+![React](https://img.shields.io/badge/React-19-61dafb?style=flat-square)
+![License](https://img.shields.io/badge/license-MIT-f59e0b?style=flat-square)
+
+---
+
+## Điểm nổi bật
+
+- **Chuyển động lò xo RK4 mượt mà**: Tự động biến đổi giữa 3 trạng thái `idle` → `compact` → `expanded`, hỗ trợ đổi tỷ lệ hiển thị (`85% – 112%`), đa màn hình, tự ẩn khi mở ứng dụng toàn màn hình và click ra ngoài desktop để tự thu gọn (có nút ghim khi cần giữ mở).
+- **Cắt vùng bo tròn gốc trên Windows 11**: Kết hợp `BrowserWindow.setShape` theo từng khung hình RK4 cùng Win32 `StripOverlayChrome` để loại bỏ hoàn toàn viền mờ/dải tiêu đề của DWM.
+- **Đa ngôn ngữ tức thì**: Hỗ trợ **Tiếng Việt**, **English** hoặc **Theo hệ điều hành (`System`)** — chuyển đổi trực tiếp trong Cài đặt hoặc menu Khay hệ thống mà không cần khởi động lại.
+- **Tích hợp sâu với từng hệ điều hành**: Không phụ thuộc dịch vụ đám mây bên thứ ba cho các thao tác cốt lõi (âm lượng, media, pin, CPU/RAM/mạng, độ sáng, micro, Bluetooth).
+
+---
+
+## Các phân hệ tính năng
+
+### 1. Media & Lời bài hát
+- Điều khiển phát/tạm dừng, chuyển bài trực tiếp từ hệ điều hành (Spotify, trình duyệt, trình phát nhạc...).
+- Hiển thị ảnh bìa, phổ sóng âm trực quan và lời bài hát đồng bộ tự động qua LRCLIB.
+
+### 2. Ghi chú & Ghi âm (Notes)
+- Ghi chú nhanh dạng sổ tay có tìm kiếm, ghim và lưu cục bộ.
+- Ghi âm giọng nói (**Voice Memos**) và phát lại ngay trong island.
+
+### 3. Tiện ích Đời sống (Life Hub — 17 công cụ)
+- **Tài chính & QR**: Tạo mã **VietQR** chuẩn EMVCo (hỗ trợ nhập tiền nhanh kiểu `45k`, `1tr5`), **Thu Chi 3s**, **Chia Bill**, quản lý **Gói gia hạn**, **Tính Sale chồng tầng & so sánh đơn giá**.
+- **Dịch • Âm lịch • Thói quen**: **Dịch nhanh**, **Âm lịch Việt Nam** (UTC+7), theo dõi **Habit Streak**, **Đồng hồ thế giới**.
+- **Báo thức • Wi-Fi • Chữ**: **Báo thức tự nhiên** (`15p`, `30s`, `1h30p`, `21:30`, `7h15`), **Nhiều bộ đếm giờ song song**, **Tạo QR Wi-Fi**, **Xóa tham số tracking URL**, **Công cụ xử lý văn bản**.
+- **Thư giãn • Ăn gì • Nhà**: **Vòng quay quyết định**, **Hít thở 4-7-8**, **Đèn Softbox gọi video**, **Bộ đếm (Tallies)**, **Ghim ảnh nhanh**, kích hoạt nhanh **Webhook Smart Home**.
+
+### 4. Hệ thống (System)
+- Theo dõi trực tiếp CPU, RAM, tốc độ mạng Upload/Download, pin, thời tiết và thiết bị Bluetooth mới kết nối.
+- Thanh trượt điều chỉnh âm lượng, độ sáng màn hình, bật/tắt micro, chuyển nhanh đầu ra âm thanh và chế độ **Giữ sáng màn hình (Caffeine)**.
+
+### 5. Tập trung (Focus)
+- Bộ đếm giờ Tập trung / Pomodoro.
+- Bàn trộn âm thanh nền ngoại tuyến (Web Audio synth: mưa, lửa trại, sóng biển, tiếng ồn hồng...).
+- Đồng bộ lịch họp từ tệp/URL `.ics`.
+- **Chế độ Zen (Thư giãn nhanh)**: Bật giữ sáng màn hình, bật Không làm phiền, tạm dừng nhạc đang phát và mở tiếng mưa nhẹ (không tự kích hoạt đồng hồ Focus và không tắt loa tổng).
+
+### 6. Khay Tệp Thông Minh (Smart Shelf)
+- Kéo thả tệp trực tiếp vào thanh island để giữ tạm hoặc thao tác nhanh.
+- Chuyển ảnh sang WebP & xóa EXIF, nén nhanh ZIP ra Desktop, trích xuất chữ từ ảnh (OCR).
+- **Truyền LAN (LAN Drop)**: Quét mã QR trên điện thoại để gửi/nhận tệp 2 chiều qua cùng mạng Wi-Fi cục bộ.
+
+### 7. Công cụ (Tools) & Bảng lệnh (`Ctrl/Cmd + K`)
+- **Clipboard History**: Xem lại, ghim và sao chép nhanh lịch sử bộ nhớ tạm.
+- **Webcam Mirror**: Soi nhanh camera trước cuộc họp (kèm đèn trợ sáng).
+- **Dev Ports & Docker**: Liệt kê các cổng đang mở và container Docker đang chạy.
+- **Live Activity Webhook & Plugins**: Nhận thông báo tiến trình từ script/CI cục bộ và mở rộng qua thư mục plugin.
+- **Command Palette (`Ctrl/Cmd + K`)**: Tính toán, chuyển đổi nhanh và điều hướng mọi tab bằng bàn phím.
+
+---
+
+## Kiến trúc Adapter theo Hệ điều hành
+
+| Hệ điều hành | Adapter | Cơ chế tích hợp gốc |
+| --- | --- | --- |
+| **Windows** | `src/main/platform/windows.ts` | Cầu nối PowerShell NDJSON chạy nền: WinRT SMTC (media), CoreAudio COM (`IAudioEndpointVolume` / mic), WMI/CIM (pin, độ sáng), WinRT OCR và Win32 `StripOverlayChrome` + `setShape`. |
+| **macOS** | `src/main/platform/macos.ts` | Căn sát tai thỏ (`0px` top margin), AppleScript (Spotify / Apple Music), `pmset` (pin), điều khiển âm lượng/độ sáng hệ thống. |
+| **Linux** | `src/main/platform/linux.ts` | MPRIS2 qua `playerctl`, PipeWire (`wpctl`) / PulseAudio (`pactl`), `/sys/class/power_supply` (pin) và cơ chế click-through tương thích X11/Wayland. |
+
+---
+
+## Cài đặt & Khởi chạy
+
+### Yêu cầu hệ thống
+- **Node.js** `>= 20`
+- **pnpm** `>= 10` (khuyến nghị `pnpm 12`)
+
+### Chạy ở môi trường phát triển
+```bash
+# 1. Cài đặt dependencies
+pnpm install
+
+# 2. Chạy chế độ dev (Vite + tsup watch + Electron hot-reload)
+pnpm dev
+
+# 3. Hoặc build bản production và khởi chạy ngay
+pnpm start
+```
+
+### Danh sách lệnh chính
+```bash
+pnpm typecheck      # Kiểm tra kiểu TypeScript (tsc --noEmit)
+pnpm build          # Typecheck + build Electron main/preload + build Vite renderer
+pnpm start          # Build và mở Axiom Island
+pnpm pack           # Đóng gói thư mục chưa nén (kiểm tra nhanh)
+pnpm dist:win       # Đóng gói bộ cài Windows (NSIS Installer + Portable .exe)
+pnpm dist:mac       # Đóng gói macOS (.dmg arm64 & x64)
+pnpm dist:linux     # Đóng gói Linux (AppImage, .deb, .tar.gz)
+pnpm dist:linux:tar # Đóng gói nhanh Linux (.tar.gz x64)
+```
+
+> **Lưu ý khi phát hành**: Bộ cài đóng gói trong `release/` không được đẩy vào nhánh Git mã nguồn. Khi tạo tag phiên bản dạng `v*` (ví dụ `v4.3.0`), GitHub Actions trong [`.github/workflows/release.yml`](.github/workflows/release.yml) sẽ tự động build bản cài cho Windows, macOS và Linux.
+
+---
+
+## Phím tắt & Cử chỉ
+
+| Thao tác | Chức năng |
+| --- | --- |
+| `Ctrl/Cmd + Shift + Space` | Mở rộng / Thu gọn island (có thể đổi trong Cài đặt) |
+| `Ctrl/Cmd + Shift + I` | Ẩn / Hiện hoàn toàn island |
+| `Ctrl/Cmd + K` | Mở Bảng lệnh nhanh (Command Palette) |
+| `Esc` | Đóng Bảng lệnh hoặc thu gọn island |
+| **Click ra ngoài desktop** | Tự động thu gọn island (khi không bật Ghim) |
+| **Rê chuột lên mép trên** | Mở nhanh dạng xem trước (Hover-to-Peek) |
+| **Cuộn chuột trên thanh pill** | Tăng / giảm âm lượng hệ thống trực tiếp (`±4%`) |
+| **Kéo thả tệp vào pill** | Thêm nhanh vào Khay Tệp Thông Minh (Shelf) |
+
+---
+
+## Localhost Live Activity Webhook
+
+Ứng dụng mở sẵn một HTTP server nội bộ tại `http://127.0.0.1:47821` (tự chuyển cổng phụ nếu cổng mặc định đang bận) để nhận thông báo trực tiếp từ terminal, CI/CD hoặc script cá nhân:
+
+- `GET /health` — Kiểm tra trạng thái server và cổng đang chạy
+- `GET /activities` — Lấy danh sách Live Activity đang hiển thị
+- `POST /activity` — Đẩy một Live Activity mới lên island
+- `DELETE /activity/:id` — Đóng một Live Activity theo `id`
+
+Ví dụ gửi thông báo bằng `curl`:
+
+```bash
+curl -X POST http://127.0.0.1:47821/activity \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Deploy thành công","subtitle":"v4.3.0 đã sẵn sàng","progress":100,"severity":"success","ttlMs":7000}'
+```
+
+---
+
+## Cấu trúc thư mục
+
+```text
+├── .github/workflows/   # CI đóng gói đa nền tảng Windows / macOS / Linux
+├── scripts/             # Launcher khởi động Electron sạch biến môi trường
+├── src/
+│   ├── main/            # Tiến trình chính Electron (Window, Tray, IPC)
+│   │   ├── platform/    # Adapter gốc cho Windows, macOS, Linux
+│   │   └── services/    # Weather, Lyrics, Calendar, LAN Drop, Notes, Webhook...
+│   ├── preload/         # Cầu nối contextBridge an toàn giữa Main & Renderer
+│   ├── renderer/        # Giao diện React 19, i18n, RK4 Spring, Web Audio synth
+│   │   ├── components/  # 7 tab chính, Command Palette và 4 nhóm Life Hub
+│   │   └── utils/       # Command Engine, formatters, xử lý ảnh WebP
+│   └── shared/          # Kiểu dữ liệu, hằng số, i18n, thuật toán bo góc & tiện ích
+├── electron-builder.yml # Cấu hình đóng gói installer đa nền tảng
+├── package.json
+├── tsconfig.json
+├── tsup.config.ts
+└── vite.config.ts
+```
+
+---
+
+## Giấy phép
+
+Phát hành theo giấy phép **MIT**.
