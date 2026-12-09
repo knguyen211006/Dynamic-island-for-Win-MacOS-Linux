@@ -125,7 +125,6 @@ export function App() {
     updatedAt: 0,
   });
   const [lyrics, setLyrics] = useState<LyricsPayload | null>(null);
-  const [lyricIndex, setLyricIndex] = useState(0);
   const [realFft, setRealFft] = useState(false);
 
   const [audioOutputs, setAudioOutputs] = useState<AudioOutputDevice[]>([]);
@@ -406,7 +405,6 @@ export function App() {
       bridge.onMedia(setMedia),
       bridge.onLyrics((next) => {
         setLyrics(next);
-        setLyricIndex(0);
       }),
       bridge.onAudioOutputs(setAudioOutputs),
       bridge.onBluetooth(setBluetooth),
@@ -556,13 +554,6 @@ export function App() {
     }, 100);
     return () => window.clearInterval(id);
   }, [media.state, media.durationSec]);
-
-  useEffect(() => {
-    if (!mediaActive || !lyrics || lyrics.lines.length === 0) return;
-    if (lyrics.synced && livePosSec !== null) return;
-    const id = window.setInterval(() => setLyricIndex((prev) => (prev + 1) % lyrics.lines.length), 3600);
-    return () => window.clearInterval(id);
-  }, [mediaActive, lyrics, livePosSec !== null]);
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -853,39 +844,62 @@ export function App() {
     if (!lyrics || lyrics.status !== 'found' || activeLyricLines.length === 0) {
       return { activeLyricIndex: -1, activeLyricText: '', nextLyricText: '', isIntroWait: false };
     }
-    if (lyrics.synced && livePosSec !== null) {
-      const effectiveSec = livePosSec + lyricOffsetSec + 0.3;
-      if (effectiveSec < activeLyricLines[0].timeSec) {
-        return {
-          activeLyricIndex: -1,
-          activeLyricText: '',
-          nextLyricText: activeLyricLines[0]?.text ?? '',
-          isIntroWait: true,
-        };
-      }
-      let idx = 0;
-      for (let i = 0; i < activeLyricLines.length; i++) {
-        if (activeLyricLines[i].timeSec <= effectiveSec) {
-          idx = i;
-        } else {
-          break;
-        }
-      }
+    // Never fake-scroll unsynced plain lyrics during instrumental intros
+    if (!lyrics.synced || livePosSec === null) {
+      return { activeLyricIndex: -1, activeLyricText: '', nextLyricText: '', isIntroWait: false };
+    }
+
+    const firstVocalIdx = activeLyricLines.findIndex((l) => l.text.length > 0);
+    if (firstVocalIdx === -1) {
+      return { activeLyricIndex: -1, activeLyricText: '', nextLyricText: '', isIntroWait: false };
+    }
+
+    const effectiveSec = livePosSec + lyricOffsetSec;
+    if (effectiveSec < activeLyricLines[firstVocalIdx].timeSec) {
+      // Instrumental intro: do NOT show lyrics before the singer actually begins singing
       return {
-        activeLyricIndex: idx,
-        activeLyricText: activeLyricLines[idx]?.text ?? '',
-        nextLyricText: activeLyricLines[idx + 1]?.text ?? '',
-        isIntroWait: false,
+        activeLyricIndex: -1,
+        activeLyricText: '',
+        nextLyricText: '',
+        isIntroWait: true,
       };
     }
-    const idx = lyricIndex % activeLyricLines.length;
+
+    let idx = firstVocalIdx;
+    for (let i = firstVocalIdx; i < activeLyricLines.length; i++) {
+      if (activeLyricLines[i].timeSec <= effectiveSec) {
+        idx = i;
+      } else {
+        break;
+      }
+    }
+
+    const cur = activeLyricLines[idx];
+    if (!cur || cur.text.length === 0) {
+      // Mid-song instrumental break marker
+      return {
+        activeLyricIndex: -1,
+        activeLyricText: '',
+        nextLyricText: '',
+        isIntroWait: true,
+      };
+    }
+
+    let nextText = '';
+    for (let j = idx + 1; j < activeLyricLines.length; j++) {
+      if (activeLyricLines[j].text.length > 0) {
+        nextText = activeLyricLines[j].text;
+        break;
+      }
+    }
+
     return {
       activeLyricIndex: idx,
-      activeLyricText: activeLyricLines[idx]?.text ?? '',
-      nextLyricText: activeLyricLines[(idx + 1) % activeLyricLines.length]?.text ?? '',
+      activeLyricText: cur.text,
+      nextLyricText: nextText,
       isIntroWait: false,
     };
-  }, [lyrics, activeLyricLines, livePosSec, lyricOffsetSec, lyricIndex]);
+  }, [lyrics, activeLyricLines, livePosSec, lyricOffsetSec]);
 
   const applyLyricOffset = useCallback(
     (nextVal: number) => {

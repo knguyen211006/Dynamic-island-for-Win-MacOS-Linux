@@ -129,30 +129,44 @@ export function MediaPanel({
     if (lyrics?.status === 'loading' || lyricsRefreshing) {
       return t('Đang tìm lời bài hát đồng bộ...', 'Searching synced lyrics...');
     }
+    if (lyrics?.status === 'found' && !lyrics.synced) {
+      return t(
+        'Bài này chưa có mốc khớp nhạc — bấm vào đây để đọc toàn bộ lời',
+        'No timed sync available for this track — click to read full lyrics',
+      );
+    }
     if (lyrics?.status === 'not_found') {
       return t(
         'Chưa có lời đồng bộ cho bài này — bấm làm mới để thử lại',
         'No lyrics found for this track — click refresh to retry',
       );
     }
-    return t('Đang tải lời bài hát...', 'Loading lyrics...');
+    return t('Đang chờ mốc thời gian từ trình phát...', 'Waiting for player timeline...');
   };
 
   if (lyricsDrawerOpen && hasTrack && lyricLines.length > 0) {
+    const isSyncedDrawer = Boolean(lyrics?.synced);
     return (
       <section className="media-panel lyrics-drawer-mode">
         <div className="lyrics-drawer-header">
           <div className="lyrics-drawer-title-col">
-            <span className="lyrics-tag">{t('KHỚP LỜI', 'SYNC LYRICS')}</span>
+            <span className="lyrics-tag">
+              {isSyncedDrawer ? t('KHỚP LỜI', 'SYNC LYRICS') : t('LỜI BÀI HÁT', 'LYRICS')}
+            </span>
             <span className="lyrics-drawer-hint">
-              {t(
-                'Nhấn vào câu đang hát để đồng bộ đúng nhịp video',
-                'Tap the line currently sung to lock sync with video',
-              )}
+              {isSyncedDrawer
+                ? t(
+                    'Nhấn vào câu đang hát để đồng bộ đúng nhịp video',
+                    'Tap the line currently sung to lock sync with video',
+                  )
+                : t(
+                    'Lời tĩnh (chưa có mốc thời gian cho bài này)',
+                    'Static lyrics (no timestamp sync available for this track)',
+                  )}
             </span>
           </div>
           <div className="lyrics-actions">
-            {variantCount > 1 && (
+            {isSyncedDrawer && variantCount > 1 && (
               <button
                 type="button"
                 className="lyrics-variant-btn"
@@ -162,10 +176,13 @@ export function MediaPanel({
                   onCycleLyricVariant();
                 }}
               >
-                {t(`Bản ${(lyricVariantIndex % variantCount) + 1}/${variantCount}`, `Ver ${(lyricVariantIndex % variantCount) + 1}/${variantCount}`)}
+                {t(
+                  `Bản ${(lyricVariantIndex % variantCount) + 1}/${variantCount}`,
+                  `Ver ${(lyricVariantIndex % variantCount) + 1}/${variantCount}`,
+                )}
               </button>
             )}
-            {lyricOffsetSec !== 0 && (
+            {isSyncedDrawer && lyricOffsetSec !== 0 && (
               <button
                 type="button"
                 className="lyrics-offset-val is-pill"
@@ -175,7 +192,9 @@ export function MediaPanel({
                   onResetLyricOffset();
                 }}
               >
-                {lyricOffsetSec > 0 ? `+${lyricOffsetSec.toFixed(1)}s` : `${lyricOffsetSec.toFixed(1)}s`}
+                {lyricOffsetSec > 0
+                  ? `+${lyricOffsetSec.toFixed(1)}s`
+                  : `${lyricOffsetSec.toFixed(1)}s`}
               </button>
             )}
             <button
@@ -194,21 +213,33 @@ export function MediaPanel({
 
         <div className="lyrics-drawer-list">
           {lyricLines.map((ln, idx) => {
-            const isCurrent = idx === activeLyricIndex;
-            const isPast = activeLyricIndex >= 0 && idx < activeLyricIndex;
+            if (!ln.text) return null;
+            const isCurrent = isSyncedDrawer && idx === activeLyricIndex;
+            const isPast = isSyncedDrawer && activeLyricIndex >= 0 && idx < activeLyricIndex;
             return (
               <button
                 key={`${idx}-${ln.timeSec}`}
                 ref={isCurrent ? activeLineRef : undefined}
                 type="button"
                 className={`lyrics-drawer-row ${isCurrent ? 'is-current' : ''} ${isPast ? 'is-past' : ''}`}
-                title={t('Nhấn để khớp lời tại câu này ngay lúc này', 'Click to sync lyrics to this line right now')}
+                disabled={!isSyncedDrawer}
+                title={
+                  isSyncedDrawer
+                    ? t(
+                        'Nhấn để khớp lời tại câu này ngay lúc này',
+                        'Click to sync lyrics to this line right now',
+                      )
+                    : undefined
+                }
                 onClick={() => {
+                  if (!isSyncedDrawer) return;
                   onPlayClick();
                   onSyncToLine(ln.timeSec);
                 }}
               >
-                <span className="lyrics-row-time">{formatSec(ln.timeSec)}</span>
+                {isSyncedDrawer && ln.timeSec >= 0 && (
+                  <span className="lyrics-row-time">{formatSec(ln.timeSec)}</span>
+                )}
                 <span className="lyrics-row-text">{ln.text}</span>
               </button>
             );

@@ -476,6 +476,9 @@ $script:SmtcReady = $false
 $script:LastThumbKey = ''
 $script:LastThumbDataUrl = ''
 $script:ThumbRetryCount = 0
+$script:LastMediaState = 'unavailable'
+$script:LastTlUpdatedTicks = [int64]0
+$script:PlayResumeUtc = [DateTimeOffset]::MinValue
 $script:PrevNetRx = [int64]0
 $script:PrevNetTx = [int64]0
 $script:PrevNetTs = [DateTime]::UtcNow
@@ -578,7 +581,10 @@ function Handle-Command($req) {
                 $script:LastThumbKey = ''
                 $script:LastThumbDataUrl = ''
                 $script:ThumbRetryCount = 0
-                return @{ state = 'unavailable'; title = ''; artist = ''; album = ''; sourceApp = ''; artworkUrl = ''; positionSec = $null; durationSec = $null }
+                $script:LastMediaState = 'unavailable'
+                $script:LastTlUpdatedTicks = [int64]0
+                $script:PlayResumeUtc = [DateTimeOffset]::MinValue
+                return @{ state = 'unavailable'; title = ''; artist = ''; album = ''; sourceApp = ''; artworkUrl = ''; positionSec = $null; durationSec = $null; playbackRate = 1.0 }
             }
             $propsOp = $session.TryGetMediaPropertiesAsync()
             $props = Invoke-WinRTAwait $propsOp ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
@@ -626,17 +632,33 @@ function Handle-Command($req) {
                     if ($dur -gt 1) {
                         $adjPos = $rawPos - $startS
                         $maxElapsed = ($dur / $rate) + 120
-                        if ($mapped -eq 'playing' -and $tl.LastUpdatedTime.Year -gt 2000) {
-                            $elapsed = ([DateTimeOffset]::UtcNow - $tl.LastUpdatedTime).TotalSeconds
-                            if ($elapsed -gt 0 -and $elapsed -lt $maxElapsed) {
-                                $adjPos += ($elapsed * $rate)
+                        $nowUtc = [DateTimeOffset]::UtcNow
+                        $luTicks = $tl.LastUpdatedTime.UtcTicks
+
+                        if ($mapped -eq 'playing') {
+                            if ($script:LastMediaState -ne 'playing') {
+                                $script:PlayResumeUtc = $nowUtc
                             }
+                            if ($tl.LastUpdatedTime.Year -gt 2000) {
+                                $useAnchor = $tl.LastUpdatedTime
+                                # Guard against Chrome pause->resume race where Status=Playing arrives before LastUpdatedTime refreshes
+                                if ($luTicks -eq $script:LastTlUpdatedTicks -and $script:PlayResumeUtc -gt $tl.LastUpdatedTime) {
+                                    $useAnchor = $script:PlayResumeUtc
+                                }
+                                $elapsed = ($nowUtc - $useAnchor).TotalSeconds
+                                if ($elapsed -gt 0 -and $elapsed -lt $maxElapsed) {
+                                    $adjPos += ($elapsed * $rate)
+                                }
+                            }
+                        } else {
+                            $script:LastTlUpdatedTicks = $luTicks
                         }
                         $posSec = [Math]::Round([Math]::Max(0, [Math]::Min($dur, $adjPos)), 2)
                         $durSec = [Math]::Round($dur, 1)
                     }
                 }
             } catch {}
+            $script:LastMediaState = $mapped
 
             return @{
                 state = $mapped

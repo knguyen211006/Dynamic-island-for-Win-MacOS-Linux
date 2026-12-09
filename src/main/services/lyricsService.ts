@@ -1,14 +1,17 @@
 import type { LyricLine, LyricsPayload, LyricsVariant, MediaTrackInfo } from '../../shared/types';
 
+const CREDIT_LINE_RE =
+  /^(?:tiêu đề|ca sĩ|sáng tác|hòa âm|phối khí|produced by|written by|composer|lyricist|arranger|作词|作曲|编曲|制作人)\s*[:：]/i;
+
 function parseLrc(lrc: string): LyricLine[] {
-  const lines: LyricLine[] = [];
+  const rawLines: LyricLine[] = [];
   const lineRegex = /((?:\[\d{1,2}:\d{2}(?:\.\d{1,3})?\])+)\s*(.*)/;
   const tagRegex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g;
   for (const raw of lrc.split(/\r?\n/)) {
     const match = raw.match(lineRegex);
     if (!match) continue;
     const text = match[2].trim();
-    if (!text) continue;
+    if (text && CREDIT_LINE_RE.test(text)) continue;
     tagRegex.lastIndex = 0;
     let tagMatch: RegExpExecArray | null;
     while ((tagMatch = tagRegex.exec(match[1])) !== null) {
@@ -16,10 +19,23 @@ function parseLrc(lrc: string): LyricLine[] {
       const sec = Number.parseInt(tagMatch[2], 10);
       const msStr = (tagMatch[3] ?? '0').padEnd(3, '0').slice(0, 3);
       const timeSec = min * 60 + sec + Number.parseInt(msStr, 10) / 1000;
-      lines.push({ timeSec, text });
+      rawLines.push({ timeSec, text });
     }
   }
-  return lines.sort((a, b) => a.timeSec - b.timeSec);
+  rawLines.sort((a, b) => a.timeSec - b.timeSec);
+
+  // Drop leading empty lines before the first vocal, and collapse consecutive empty break markers
+  const cleaned: LyricLine[] = [];
+  for (const ln of rawLines) {
+    if (!ln.text) {
+      if (cleaned.length === 0 || cleaned[cleaned.length - 1].text === '') continue;
+    }
+    cleaned.push(ln);
+  }
+  while (cleaned.length > 0 && cleaned[cleaned.length - 1].text === '') {
+    cleaned.pop();
+  }
+  return cleaned;
 }
 
 const GENERIC_ARTIST_NAMES =
@@ -27,6 +43,20 @@ const GENERIC_ARTIST_NAMES =
 
 const CHANNEL_SUFFIX_RE =
   /\s*(?:[-–—]\s*topic|official(?:\s+(?:channel|music|audio|video))?|vevo|music\s+channel|channel|entertainment|records)\s*$/gi;
+
+const ALT_VERSION_WORDS = [
+  'live',
+  'remix',
+  'acoustic',
+  'cover',
+  'karaoke',
+  'instrumental',
+  'sped up',
+  'slowed',
+  'nightcore',
+  'lofi',
+  'lo-fi',
+];
 
 function foldText(s: string): string {
   return s
@@ -132,12 +162,11 @@ export class LyricsService {
 
   private buildCacheKey(media: MediaTrackInfo): string {
     const { trackName, artistName } = extractTrackSearchQuery(media.title, media.artist);
-    const isMv = /\b(m\/v|mv|official\s+(?:music\s+)?video|music\s+video)\b/i.test(media.title);
     const durBucket =
       typeof media.durationSec === 'number' && media.durationSec > 10
         ? Math.round(media.durationSec / 5) * 5
         : 0;
-    return `${trackName.toLowerCase()}|${artistName.toLowerCase()}|${isMv ? 'mv' : 'std'}|${durBucket}`;
+    return `${trackName.toLowerCase()}|${artistName.toLowerCase()}|${durBucket}`;
   }
 
   public async fetchFallbackArtwork(media: MediaTrackInfo): Promise<string | undefined> {
@@ -157,7 +186,7 @@ export class LyricsService {
         limit: '1',
       });
       const res = await fetch(`https://itunes.apple.com/search?${params.toString()}`, {
-        headers: { 'User-Agent': 'AxiomIsland/4.4' },
+        headers: { 'User-Agent': 'AxiomIsland/4.5' },
         signal: AbortSignal.timeout(4500),
       });
       if (!res.ok) {
@@ -217,7 +246,7 @@ export class LyricsService {
 
     const headers = {
       'User-Agent':
-        'AxiomIsland/4.4 (https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux)',
+        'AxiomIsland/4.5 (https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux)',
     };
 
     const fetchItems = async (params: URLSearchParams): Promise<LrcLibItem[]> => {
@@ -246,7 +275,6 @@ export class LyricsService {
       const targetDur =
         typeof media.durationSec === 'number' && media.durationSec > 10 ? media.durationSec : null;
 
-      // Pass 0: Exact duration match if available
       if (cleanArtist && targetDur !== null) {
         try {
           const exactParams = new URLSearchParams({
@@ -262,7 +290,7 @@ export class LyricsService {
             addItems([(await res.json()) as LrcLibItem]);
           }
         } catch {
-          // Continue with search
+          // Continue with search waterfall
         }
       }
 
@@ -279,18 +307,15 @@ export class LyricsService {
         const items = await fetchItems(params);
         addItems(items);
         const syncedCount = collected.filter((c) => Boolean(c.syncedLyrics)).length;
-        if (syncedCount >= 3) break;
+        if (syncedCount >= 6) break;
       }
 
       if (seq !== this.fetchSeq) return this.current;
 
+      const fRawTitle = foldText(media.title);
       const fTrack = foldText(cleanTitle);
       const fArtist = foldText(cleanArtist);
-      const isMvVideo =
-        /\b(m\/v|mv|official\s+(?:music\s+)?video|music\s+video)\b/i.test(media.title) ||
-        /chrome|edge|firefox|brave|opera|cốc cốc|safari/i.test(media.sourceApp);
 
-      // Filter relevant matches and parse synced lines
       const scoredSynced: Array<{
         item: LrcLibItem;
         lines: LyricLine[];
@@ -304,9 +329,17 @@ export class LyricsService {
         const itTrack = foldText(item.trackName ?? '');
         const itArtist = foldText(item.artistName ?? '');
         let score = 0;
-        if (itTrack === fTrack) score += 55;
-        else if (itTrack.includes(fTrack) || fTrack.includes(itTrack)) score += 30;
-        else continue; // Ignore unrelated songs
+        if (itTrack === fTrack) score += 60;
+        else if (itTrack.includes(fTrack) || fTrack.includes(itTrack)) score += 32;
+        else continue;
+
+        // Heavily penalize Live / Remix / Acoustic / Cover mismatch when user is NOT playing that version
+        for (const word of ALT_VERSION_WORDS) {
+          const candHas = itTrack.includes(word);
+          const srcHas = fRawTitle.includes(word);
+          if (candHas && !srcHas) score -= 85;
+          else if (!candHas && srcHas) score -= 30;
+        }
 
         if (fArtist) {
           if (itArtist === fArtist) score += 35;
@@ -318,17 +351,18 @@ export class LyricsService {
           if (diff <= 3) score += 60;
           else if (diff <= 8) score += 35;
           else if (diff <= 20) score += 15;
-          else if (diff > 45) score -= 20;
+          else if (diff > 45) score -= 25;
         }
 
         if (item.syncedLyrics) {
           const parsed = parseLrc(item.syncedLyrics);
-          if (parsed.length >= 3) {
+          const vocalLines = parsed.filter((l) => l.text.length > 0);
+          if (vocalLines.length >= 3) {
             scoredSynced.push({
               item,
               lines: parsed,
               baseScore: score + 40,
-              firstSec: parsed[0].timeSec,
+              firstSec: vocalLines[0].timeSec,
             });
           }
         } else if (item.plainLyrics && (!bestPlain || score > bestPlain.score)) {
@@ -337,47 +371,33 @@ export class LyricsService {
       }
 
       if (scoredSynced.length > 0) {
-        // Deduplicate by first-line timing bucket (3s buckets) so distinct Studio vs Album vs M/V timings stay available
-        const byBucket = new Map<number, (typeof scoredSynced)[number]>();
+        // Group by 3-second start-time bucket and count consensus votes among non-penalized matches
+        const bucketMap = new Map<
+          number,
+          { best: (typeof scoredSynced)[number]; votes: number }
+        >();
         for (const cand of scoredSynced) {
           const bucket = Math.round(cand.firstSec / 3);
-          const existing = byBucket.get(bucket);
-          if (
-            !existing ||
-            cand.baseScore > existing.baseScore ||
-            (cand.baseScore === existing.baseScore && cand.lines.length > existing.lines.length)
-          ) {
-            byBucket.set(bucket, cand);
+          const entry = bucketMap.get(bucket);
+          const voteWeight = cand.baseScore >= 60 ? 1 : 0;
+          if (!entry) {
+            bucketMap.set(bucket, { best: cand, votes: voteWeight });
+          } else {
+            entry.votes += voteWeight;
+            if (
+              cand.baseScore > entry.best.baseScore ||
+              (cand.baseScore === entry.best.baseScore && cand.lines.length > entry.best.lines.length)
+            ) {
+              entry.best = cand;
+            }
           }
         }
 
-        const unique = Array.from(byBucket.values());
-
-        // If playing a YouTube M/V longer than the studio audio, boost the variant whose intro timing accounts for the extra M/V seconds
-        const durs = unique
-          .map((u) => u.item.duration)
-          .filter((d): d is number => typeof d === 'number' && d > 10)
-          .sort((a, b) => a - b);
-        const medianDur = durs.length > 0 ? durs[Math.floor(durs.length / 2)] : null;
-        const extraMvSec =
-          isMvVideo && targetDur !== null && medianDur !== null ? targetDur - medianDur : 0;
-
-        const firstTimes = unique.map((u) => u.firstSec).sort((a, b) => a - b);
-        const baselineFirst = firstTimes[Math.min(1, firstTimes.length - 1)] ?? firstTimes[0] ?? 0;
-
-        const ranked = unique
-          .map((u) => {
-            let finalScore = u.baseScore;
-            if (extraMvSec >= 5 && unique.length > 1) {
-              // Video is noticeably longer than studio audio (M/V intro!) -> favor later-starting LRC variant
-              const idealStart = baselineFirst + extraMvSec;
-              const startDelta = Math.abs(u.firstSec - idealStart);
-              if (startDelta <= 5) finalScore += 65;
-              else if (startDelta <= 10) finalScore += 35;
-              else if (u.firstSec > baselineFirst + 4) finalScore += 25;
-            }
-            return { ...u, finalScore };
-          })
+        const ranked = Array.from(bucketMap.values())
+          .map(({ best, votes }) => ({
+            ...best,
+            finalScore: best.baseScore + Math.min(60, votes * 12),
+          }))
           .sort((a, b) => b.finalScore - a.finalScore)
           .slice(0, 5);
 
@@ -405,11 +425,12 @@ export class LyricsService {
       }
 
       if (bestPlain?.item.plainLyrics) {
+        // Never assign fake timestamps to unsynced plain lyrics; keep them as static readable text
         const plainLines = bestPlain.item.plainLyrics
           .split(/\r?\n/)
           .map((t) => t.trim())
           .filter(Boolean)
-          .map((text, idx) => ({ timeSec: idx * 3.8, text }));
+          .map((text) => ({ timeSec: -1, text }));
         const payload: LyricsPayload = {
           trackKey: key,
           status: plainLines.length > 0 ? 'found' : 'not_found',
