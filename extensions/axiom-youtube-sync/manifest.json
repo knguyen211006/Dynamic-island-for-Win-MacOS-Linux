@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Axiom Island — YouTube Live Lyrics Sync",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Đồng bộ chính xác từng mili-giây thời lượng, ảnh bìa HD và phụ đề/lời bài hát trực tiếp từ YouTube sang Axiom Island.",
   "host_permissions": [
     "http://127.0.0.1/*"

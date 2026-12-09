@@ -60,11 +60,18 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download all OS artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
+
+      - name: Package YouTube Live Sync Extension
+        run: |
+          mkdir -p artifacts
+          (cd extensions && zip -r ../artifacts/Axiom-Island-YouTube-Sync-Extension.zip axiom-youtube-sync)
 
       - name: Verify release assets
         run: find artifacts -maxdepth 2 -type f -exec ls -lh {} +
@@ -81,3 +88,4 @@ jobs:
             artifacts/**/*.AppImage
             artifacts/**/*.deb
             artifacts/**/*.tar.gz
+            artifacts/**/*.zip

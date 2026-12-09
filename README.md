@@ -2,7 +2,7 @@
 
 **Axiom Island** là ứng dụng **Dynamic Island** đa nền tảng chạy nổi ở đỉnh màn hình cho **Windows**, **macOS** và **Linux**, xây dựng bằng **Electron 35**, **React 19**, **TypeScript 5.7**, **Vite 6** và bộ máy vật lý lò xo **RK4** 60fps.
 
-![Version](https://img.shields.io/badge/version-4.6.0-0ea5e9?style=flat-square)
+![Version](https://img.shields.io/badge/version-v1.1-0ea5e9?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-10b981?style=flat-square)
 ![Electron](https://img.shields.io/badge/Electron-35-47848f?style=flat-square)
 ![React](https://img.shields.io/badge/React-19-61dafb?style=flat-square)
@@ -65,8 +65,9 @@ Sau đó mở lại **Axiom Island** như bình thường.
 - **Các bản Linux khác (Fedora, Arch...)**: Tải tệp `.AppImage`, nhấp chuột phải → **Properties → Permissions** → bật **Allow executing file as program** rồi mở lên chạy ngay.
 
 <details>
-<summary>Xem thêm các bản tải khác (Linux ARM64, tệp nén .tar.gz, trang Releases)</summary>
+<summary>Xem thêm các bản tải khác (Tiện ích đồng bộ YouTube, Linux ARM64, .tar.gz, trang Releases)</summary>
 
+- [**Tiện ích Chrome/Edge đồng bộ lời YouTube 100% (.zip)**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-YouTube-Sync-Extension.zip) — giải nén rồi nạp vào `chrome://extensions` (Developer mode → Load unpacked)
 - [Linux AppImage (ARM64)](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Linux-arm64.AppImage)
 - [Linux Archive (.tar.gz x64)](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Linux-x64.tar.gz)
 - [Xem tất cả phiên bản trên GitHub Releases](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases)
@@ -167,7 +168,7 @@ pnpm dist:linux     # Đóng gói Linux (AppImage, .deb, .tar.gz)
 pnpm dist:linux:tar # Đóng gói nhanh Linux (.tar.gz x64)
 ```
 
-> **Lưu ý khi phát hành**: Bộ cài đóng gói trong `release/` không được đẩy vào nhánh Git mã nguồn. Khi tạo tag phiên bản dạng `v*` (ví dụ `v4.3.0`), GitHub Actions trong [`.github/workflows/release.yml`](.github/workflows/release.yml) sẽ tự động build bản cài cho Windows, macOS và Linux.
+> **Lưu ý khi phát hành**: Bộ cài đóng gói trong `release/` không được đẩy vào nhánh Git mã nguồn. Khi tạo tag phiên bản dạng `v*` (ví dụ `v1.1.0`), GitHub Actions trong [`.github/workflows/release.yml`](.github/workflows/release.yml) sẽ tự động build bản cài cho Windows, macOS và Linux kèm tiện ích đồng bộ YouTube.
 
 ---
 
@@ -193,6 +194,7 @@ pnpm dist:linux:tar # Đóng gói nhanh Linux (.tar.gz x64)
 - `GET /health` — Kiểm tra trạng thái server và cổng đang chạy
 - `GET /activities` — Lấy danh sách Live Activity đang hiển thị
 - `POST /activity` — Đẩy một Live Activity mới lên island
+- `POST /media-sync` — Đồng bộ mốc thời gian, ảnh bìa HD & phụ đề gốc trực tiếp từ tiện ích Chrome/Edge YouTube
 - `DELETE /activity/:id` — Đóng một Live Activity theo `id`
 
 Ví dụ gửi thông báo bằng `curl`:
@@ -200,7 +202,7 @@ Ví dụ gửi thông báo bằng `curl`:
 ```bash
 curl -X POST http://127.0.0.1:47821/activity \
   -H "Content-Type: application/json" \
-  -d '{"title":"Deploy thành công","subtitle":"v4.3.0 đã sẵn sàng","progress":100,"severity":"success","ttlMs":7000}'
+  -d '{"title":"Deploy thành công","subtitle":"v1.1.0 đã sẵn sàng","progress":100,"severity":"success","ttlMs":7000}'
 ```
 
 ---
@@ -209,6 +211,7 @@ curl -X POST http://127.0.0.1:47821/activity \
 
 ```text
 ├── .github/workflows/   # CI đóng gói đa nền tảng Windows / macOS / Linux
+├── extensions/          # Tiện ích Chrome/Edge đồng bộ lời & phụ đề trực tiếp từ YouTube
 ├── scripts/             # Launcher khởi động Electron sạch biến môi trường
 ├── src/
 │   ├── main/            # Tiến trình chính Electron (Window, Tray, IPC)

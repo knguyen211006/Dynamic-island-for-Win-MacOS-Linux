@@ -1,5 +1,5 @@
 /**
- * Pure, cross-platform everyday-life utility engines (v4.0):
+ * Pure, cross-platform everyday-life utility engines:
  * - EMVCo / Napas 247 VietQR payload + CRC-16/CCITT-FALSE
  * - Vietnamese Lunar Calendar (UTC+7 astronomical new moon calculation)
  * - Natural Vietnamese/English Expense & Smart Alarm parsers

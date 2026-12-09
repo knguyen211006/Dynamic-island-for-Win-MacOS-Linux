@@ -42,7 +42,7 @@ export const IPC_CHANNELS = {
   VOICE_MEMO_DELETE: 'island:voice-memo-delete',
   VOICE_MEMO_REVEAL: 'island:voice-memo-reveal',
 
-  // Life Utilities (v4.0)
+  // Life Utilities
   LIFE_UPDATE: 'island:life-update',
   LIFE_GENERATE_QR: 'island:life-generate-qr',
   LIFE_TRANSLATE: 'island:life-translate',
