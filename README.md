@@ -10,20 +10,68 @@
 
 ---
 
-## Tải xuống nhanh (Không cần cài code)
+## Tải về và dùng ngay (Không cần biết code)
 
-Bấm trực tiếp vào bộ cài đúng hệ điều hành của bạn để tải về và sử dụng ngay — không cần cài Node.js hay chạy lệnh:
+Chọn đúng loại máy tính bạn đang dùng, bấm nút tải rồi mở lên cài như phần mềm bình thường:
 
-[![Tải bản mới nhất trên GitHub Releases](https://img.shields.io/badge/GitHub%20Releases-T%E1%BA%A3i%20b%E1%BA%A3n%20m%E1%BB%9Bi%20nh%E1%BA%A5t-2563eb?style=for-the-badge&logo=github)](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest)
+### 1. Máy tính Windows (Windows 10 / 11)
 
-| Hệ điều hành | Phiên bản tải trực tiếp (1-click) | Hướng dẫn mở nhanh |
-| --- | --- | --- |
-| **Windows 10 / 11 (x64)** | [**Tải bản cài đặt (.exe)**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Windows-Setup.exe) • [**Bản Portable (.exe)**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Windows-Portable.exe) | Mở file `.exe` để cài hoặc chạy thẳng bản Portable. Nếu Windows SmartScreen hiện cảnh báo, chọn **More info → Run anyway**. |
-| **macOS (Apple Silicon M1–M4)** | [**Tải macOS ARM64 (.dmg)**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-macOS-arm64.dmg) | Mở `.dmg`, kéo **Axiom Island** vào `Applications`. Nếu macOS chặn app chưa ký, chạy `xattr -cr "/Applications/Axiom Island.app"`. |
-| **macOS (Intel)** | [**Tải macOS Intel (.dmg)**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-macOS-x64.dmg) | Mở `.dmg`, kéo **Axiom Island** vào `Applications`. |
-| **Linux (Ubuntu / Debian / Khác)** | [**AppImage x64**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Linux-x86_64.AppImage) • [**AppImage ARM64**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Linux-arm64.AppImage) • [**Gói .deb (x64)**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Linux-amd64.deb) • [**Archive .tar.gz**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Linux-x64.tar.gz) | AppImage: `chmod +x Axiom-Island-Linux-x86_64.AppImage && ./Axiom-Island-Linux-x86_64.AppImage`<br>Ubuntu/Debian: `sudo apt install ./Axiom-Island-Linux-amd64.deb` |
+[![Tải cho Windows](https://img.shields.io/badge/T%E1%BA%A3i%20cho%20Windows-B%E1%BA%A3n%20c%C3%A0i%20%C4%91%E1%BA%B7t%20(.exe)-0078D4?style=for-the-badge&logo=windows11&logoColor=white)](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Windows-Setup.exe)
 
-> Xem toàn bộ danh sách file phát hành và lịch sử phiên bản tại trang [**Releases**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases).
+**Cách cài (3 bước):**
+1. Bấm nút xanh ở trên để tải tệp về máy.
+2. Mở tệp vừa tải rồi bấm **Next → Install → Finish**.
+3. Thanh **Dynamic Island** sẽ tự xuất hiện ở chính giữa đỉnh màn hình.
+
+> **Nếu Windows hiện bảng cảnh báo màu xanh ("Windows protected your PC")**: do ứng dụng miễn phí chưa đăng ký chữ ký số trả phí của Microsoft. Bạn chỉ cần bấm **More info** (Thông tin thêm) → bấm **Run anyway** (Vẫn chạy) là cài bình thường.
+
+*(Không muốn cài đặt? Tải [**bản chạy trực tiếp (Portable)**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Windows-Portable.exe), tải về mở lên là dùng luôn).*
+
+---
+
+### 2. Máy tính Mac (MacBook / iMac)
+
+[![Tải cho Mac đời mới (Chip M1–M4)](https://img.shields.io/badge/T%E1%BA%A3i%20cho%20macOS-Mac%20Chip%20M1%E2%80%93M4%20(Khuy%C3%AAn%20d%C3%B9ng)-111827?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-macOS-arm64.dmg)
+[![Tải cho Mac đời cũ (Chip Intel)](https://img.shields.io/badge/T%E1%BA%A3i%20cho%20macOS-Mac%20Chip%20Intel-4B5563?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-macOS-x64.dmg)
+
+> **Không biết máy mình dùng chip gì?** Bấm biểu tượng quả táo **** ở góc trên bên trái màn hình → **About This Mac**: thấy **Apple M1 / M2 / M3 / M4** thì chọn nút đầu tiên; thấy **Intel** thì chọn nút thứ hai.
+
+**Cách cài (3 bước):**
+1. Mở tệp `.dmg` vừa tải về.
+2. Kéo biểu tượng **Axiom Island** thả vào thư mục **Applications**.
+3. Mở **Axiom Island** trong **Applications** để dùng.
+
+<details>
+<summary>Nếu macOS báo "Ứng dụng bị hỏng" hoặc "Không thể mở vì nhà phát triển chưa xác minh" (bấm xem cách mở)</summary>
+
+Do ứng dụng miễn phí chưa đăng ký chứng chỉ Apple Developer (99 USD/năm), bạn chỉ cần mở **Terminal** trên Mac, dán dòng này rồi nhấn Enter (chỉ cần làm 1 lần duy nhất):
+
+```bash
+xattr -cr "/Applications/Axiom Island.app"
+```
+
+Sau đó mở lại **Axiom Island** như bình thường.
+
+</details>
+
+---
+
+### 3. Máy tính Linux
+
+[![Tải cho Ubuntu / Debian](https://img.shields.io/badge/T%E1%BA%A3i%20cho%20Linux-Ubuntu%20%2F%20Debian%20(.deb)-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Linux-amd64.deb)
+[![Tải cho mọi bản Linux khác](https://img.shields.io/badge/T%E1%BA%A3i%20cho%20Linux-M%E1%BB%8Di%20b%E1%BA%A3n%20Linux%20(.AppImage)-334155?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Linux-x86_64.AppImage)
+
+- **Ubuntu / Linux Mint / Debian**: Tải tệp `.deb`, nhấp đúp để cài đặt (hoặc chạy `sudo apt install ./Axiom-Island-Linux-amd64.deb`).
+- **Các bản Linux khác (Fedora, Arch...)**: Tải tệp `.AppImage`, nhấp chuột phải → **Properties → Permissions** → bật **Allow executing file as program** rồi mở lên chạy ngay.
+
+<details>
+<summary>Xem thêm các bản tải khác (Linux ARM64, tệp nén .tar.gz, trang Releases)</summary>
+
+- [Linux AppImage (ARM64)](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Linux-arm64.AppImage)
+- [Linux Archive (.tar.gz x64)](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Linux-x64.tar.gz)
+- [Xem tất cả phiên bản trên GitHub Releases](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases)
+
+</details>
 
 ---
 
@@ -86,7 +134,9 @@ Bấm trực tiếp vào bộ cài đúng hệ điều hành của bạn để t
 
 ---
 
-## Cài đặt & Khởi chạy
+## Dành cho lập trình viên (Chạy từ mã nguồn)
+
+> Nếu bạn chỉ muốn sử dụng ứng dụng, hãy tải trực tiếp ở mục [**Tải về và dùng ngay**](#tải-về-và-dùng-ngay-không-cần-biết-code) phía trên, không cần làm các bước dưới đây.
 
 ### Yêu cầu hệ thống
 - **Node.js** `>= 20`
