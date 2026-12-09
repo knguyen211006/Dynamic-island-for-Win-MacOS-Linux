@@ -20,10 +20,10 @@
     "build": "pnpm typecheck && pnpm build:electron && pnpm build:renderer",
     "start": "pnpm build && node scripts/launch-electron.mjs",
     "pack": "pnpm build && electron-builder --dir",
-    "dist:win": "pnpm build && electron-builder --win",
-    "dist:mac": "pnpm build && electron-builder --mac",
-    "dist:linux": "pnpm build && electron-builder --linux",
-    "dist:linux:tar": "pnpm build && electron-builder --linux tar.gz"
+    "dist:win": "pnpm build && electron-builder --win --publish never",
+    "dist:mac": "pnpm build && electron-builder --mac --publish never",
+    "dist:linux": "pnpm build && electron-builder --linux --publish never",
+    "dist:linux:tar": "pnpm build && electron-builder --linux tar.gz --publish never"
   },
   "dependencies": {
     "lucide-react": "^0.475.0",

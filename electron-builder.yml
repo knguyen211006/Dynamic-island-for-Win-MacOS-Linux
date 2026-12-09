@@ -1,6 +1,7 @@
 appId: com.axiom.island
 productName: Axiom Island
 npmRebuild: false
+publish: null
 directories:
   output: release
 files:
