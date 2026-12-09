@@ -609,6 +609,13 @@ function Handle-Command($req) {
 
             $posSec = $null
             $durSec = $null
+            $rate = 1.0
+            try {
+                if ($playback -and $null -ne $playback.PlaybackRate) {
+                    $rVal = [double]$playback.PlaybackRate
+                    if ($rVal -gt 0.2 -and $rVal -le 4.0) { $rate = $rVal }
+                }
+            } catch {}
             try {
                 $tl = $session.GetTimelineProperties()
                 if ($null -ne $tl) {
@@ -618,11 +625,11 @@ function Handle-Command($req) {
                     $dur = [Math]::Max(0, $endS - $startS)
                     if ($dur -gt 1) {
                         $adjPos = $rawPos - $startS
-                        $maxElapsed = $dur + 60
+                        $maxElapsed = ($dur / $rate) + 120
                         if ($mapped -eq 'playing' -and $tl.LastUpdatedTime.Year -gt 2000) {
                             $elapsed = ([DateTimeOffset]::UtcNow - $tl.LastUpdatedTime).TotalSeconds
                             if ($elapsed -gt 0 -and $elapsed -lt $maxElapsed) {
-                                $adjPos += $elapsed
+                                $adjPos += ($elapsed * $rate)
                             }
                         }
                         $posSec = [Math]::Round([Math]::Max(0, [Math]::Min($dur, $adjPos)), 2)
@@ -640,6 +647,7 @@ function Handle-Command($req) {
                 artworkUrl = $script:LastThumbDataUrl
                 positionSec = $posSec
                 durationSec = $durSec
+                playbackRate = $rate
             }
         }
         'media_focus' {

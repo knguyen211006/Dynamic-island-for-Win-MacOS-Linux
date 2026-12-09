@@ -506,33 +506,53 @@ export function App() {
 
   const [livePosSec, setLivePosSec] = useState<number | null>(null);
   const [lyricOffsetSec, setLyricOffsetSec] = useState(0);
-  const posAnchorRef = useRef<{ posSec: number; tsMs: number } | null>(null);
+  const [lyricVariantIdx, setLyricVariantIdx] = useState(0);
+  const lyricOffsetCacheRef = useRef<Map<string, number>>(new Map());
+  const posAnchorRef = useRef<{ posSec: number; tsMs: number; rate: number } | null>(null);
+
+  const mediaTrackCacheKey = `${media.title}|${media.artist}|${Math.round(media.durationSec ?? 0)}`;
 
   useEffect(() => {
-    setLyricOffsetSec(0);
-  }, [media.title, media.artist]);
+    setLyricOffsetSec(lyricOffsetCacheRef.current.get(mediaTrackCacheKey) ?? 0);
+  }, [mediaTrackCacheKey]);
+
+  useEffect(() => {
+    setLyricVariantIdx(lyrics?.activeVariantIndex ?? 0);
+  }, [lyrics?.trackKey, lyrics?.activeVariantIndex]);
 
   useEffect(() => {
     if (typeof media.positionSec === 'number' && Number.isFinite(media.positionSec)) {
-      posAnchorRef.current = { posSec: media.positionSec, tsMs: Date.now() };
-      setLivePosSec(media.positionSec);
+      const rate = media.playbackRate && media.playbackRate > 0.2 ? media.playbackRate : 1;
+      const anchorTs =
+        typeof media.updatedAt === 'number' && Math.abs(Date.now() - media.updatedAt) < 5000
+          ? media.updatedAt
+          : Date.now();
+      posAnchorRef.current = { posSec: media.positionSec, tsMs: anchorTs, rate };
+      const initialLive =
+        media.state === 'playing'
+          ? Math.min(
+              media.durationSec ?? Number.POSITIVE_INFINITY,
+              media.positionSec + ((Date.now() - anchorTs) / 1000) * rate,
+            )
+          : media.positionSec;
+      setLivePosSec(initialLive);
     } else if (media.state === 'unavailable' || !media.title) {
       posAnchorRef.current = null;
       setLivePosSec(null);
     }
-  }, [media.positionSec, media.updatedAt, media.state, media.title]);
+  }, [media.positionSec, media.updatedAt, media.state, media.title, media.durationSec, media.playbackRate]);
 
   useEffect(() => {
     if (media.state !== 'playing' || !posAnchorRef.current) return;
     const id = window.setInterval(() => {
       const anchor = posAnchorRef.current;
       if (!anchor) return;
-      const elapsed = (Date.now() - anchor.tsMs) / 1000;
+      const elapsed = ((Date.now() - anchor.tsMs) / 1000) * anchor.rate;
       const maxDur =
         typeof media.durationSec === 'number' && media.durationSec > 0
           ? media.durationSec
           : Number.POSITIVE_INFINITY;
-      setLivePosSec(Math.min(maxDur, anchor.posSec + elapsed));
+      setLivePosSec(Math.max(0, Math.min(maxDur, anchor.posSec + elapsed)));
     }, 100);
     return () => window.clearInterval(id);
   }, [media.state, media.durationSec]);
@@ -821,40 +841,75 @@ export function App() {
     if (next) void bridge.selectDisplay(next.id);
   };
 
-  const { activeLyricText, nextLyricText, isIntroWait } = useMemo(() => {
-    if (!lyrics || lyrics.status !== 'found' || lyrics.lines.length === 0) {
-      return { activeLyricText: '', nextLyricText: '', isIntroWait: false };
+  const activeLyricLines = useMemo(() => {
+    if (!lyrics || lyrics.status !== 'found') return [];
+    if (lyrics.variants && lyrics.variants.length > 0) {
+      return lyrics.variants[lyricVariantIdx % lyrics.variants.length]?.lines ?? lyrics.lines;
+    }
+    return lyrics.lines;
+  }, [lyrics, lyricVariantIdx]);
+
+  const { activeLyricIndex, activeLyricText, nextLyricText, isIntroWait } = useMemo(() => {
+    if (!lyrics || lyrics.status !== 'found' || activeLyricLines.length === 0) {
+      return { activeLyricIndex: -1, activeLyricText: '', nextLyricText: '', isIntroWait: false };
     }
     if (lyrics.synced && livePosSec !== null) {
-      const effectiveSec = livePosSec + lyricOffsetSec + 0.35;
-      if (effectiveSec < lyrics.lines[0].timeSec) {
+      const effectiveSec = livePosSec + lyricOffsetSec + 0.3;
+      if (effectiveSec < activeLyricLines[0].timeSec) {
         return {
+          activeLyricIndex: -1,
           activeLyricText: '',
-          nextLyricText: lyrics.lines[0]?.text ?? '',
+          nextLyricText: activeLyricLines[0]?.text ?? '',
           isIntroWait: true,
         };
       }
       let idx = 0;
-      for (let i = 0; i < lyrics.lines.length; i++) {
-        if (lyrics.lines[i].timeSec <= effectiveSec) {
+      for (let i = 0; i < activeLyricLines.length; i++) {
+        if (activeLyricLines[i].timeSec <= effectiveSec) {
           idx = i;
         } else {
           break;
         }
       }
       return {
-        activeLyricText: lyrics.lines[idx]?.text ?? '',
-        nextLyricText: lyrics.lines[idx + 1]?.text ?? '',
+        activeLyricIndex: idx,
+        activeLyricText: activeLyricLines[idx]?.text ?? '',
+        nextLyricText: activeLyricLines[idx + 1]?.text ?? '',
         isIntroWait: false,
       };
     }
-    const idx = lyricIndex % lyrics.lines.length;
+    const idx = lyricIndex % activeLyricLines.length;
     return {
-      activeLyricText: lyrics.lines[idx]?.text ?? '',
-      nextLyricText: lyrics.lines[(idx + 1) % lyrics.lines.length]?.text ?? '',
+      activeLyricIndex: idx,
+      activeLyricText: activeLyricLines[idx]?.text ?? '',
+      nextLyricText: activeLyricLines[(idx + 1) % activeLyricLines.length]?.text ?? '',
       isIntroWait: false,
     };
-  }, [lyrics, livePosSec, lyricOffsetSec, lyricIndex]);
+  }, [lyrics, activeLyricLines, livePosSec, lyricOffsetSec, lyricIndex]);
+
+  const applyLyricOffset = useCallback(
+    (nextVal: number) => {
+      const clamped = Math.max(-90, Math.min(90, Number(nextVal.toFixed(1))));
+      lyricOffsetCacheRef.current.set(mediaTrackCacheKey, clamped);
+      setLyricOffsetSec(clamped);
+    },
+    [mediaTrackCacheKey],
+  );
+
+  const handleSyncLyricToLine = useCallback(
+    (lineTimeSec: number) => {
+      if (livePosSec === null) return;
+      applyLyricOffset(lineTimeSec - livePosSec);
+    },
+    [livePosSec, applyLyricOffset],
+  );
+
+  const handleCycleLyricVariant = useCallback(() => {
+    const total = lyrics?.variants?.length ?? 0;
+    if (total <= 1) return;
+    setLyricVariantIdx((prev) => (prev + 1) % total);
+    applyLyricOffset(0);
+  }, [lyrics?.variants?.length, applyLyricOffset]);
 
   const handleFocusMediaSource = useCallback(() => {
     playClick();
@@ -1077,14 +1132,17 @@ export function App() {
                   media={media}
                   livePositionSec={livePosSec}
                   lyrics={lyrics}
+                  lyricLines={activeLyricLines}
+                  activeLyricIndex={activeLyricIndex}
                   activeLyricText={activeLyricText}
                   nextLyricText={nextLyricText}
                   isIntroWait={isIntroWait}
                   lyricOffsetSec={lyricOffsetSec}
-                  onAdjustLyricOffset={(delta) =>
-                    setLyricOffsetSec((prev) => Math.max(-30, Math.min(30, Number((prev + delta).toFixed(1)))))
-                  }
-                  onResetLyricOffset={() => setLyricOffsetSec(0)}
+                  lyricVariantIndex={lyricVariantIdx}
+                  onCycleLyricVariant={handleCycleLyricVariant}
+                  onSyncToLine={handleSyncLyricToLine}
+                  onAdjustLyricOffset={(delta) => applyLyricOffset(lyricOffsetSec + delta)}
+                  onResetLyricOffset={() => applyLyricOffset(0)}
                   realFft={realFft}
                   onToggleRealFft={() => setRealFft((v) => !v)}
                   onFocusSource={handleFocusMediaSource}

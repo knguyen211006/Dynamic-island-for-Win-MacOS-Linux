@@ -1,6 +1,7 @@
 import {
   ExternalLink,
   Headphones,
+  ListMusic,
   Minus,
   Music,
   Pause,
@@ -12,11 +13,13 @@ import {
   SkipForward,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { IslandBridgeApi } from '../../preload';
 import type {
   AudioOutputDevice,
+  LyricLine,
   LyricsPayload,
   MediaTrackInfo,
   SystemTelemetry,
@@ -29,10 +32,15 @@ interface MediaPanelProps {
   media: MediaTrackInfo;
   livePositionSec: number | null;
   lyrics: LyricsPayload | null;
+  lyricLines: LyricLine[];
+  activeLyricIndex: number;
   activeLyricText: string;
   nextLyricText: string;
   isIntroWait: boolean;
   lyricOffsetSec: number;
+  lyricVariantIndex: number;
+  onCycleLyricVariant: () => void;
+  onSyncToLine: (lineTimeSec: number) => void;
   onAdjustLyricOffset: (delta: number) => void;
   onResetLyricOffset: () => void;
   realFft: boolean;
@@ -56,10 +64,15 @@ export function MediaPanel({
   media,
   livePositionSec,
   lyrics,
+  lyricLines,
+  activeLyricIndex,
   activeLyricText,
   nextLyricText,
   isIntroWait,
   lyricOffsetSec,
+  lyricVariantIndex,
+  onCycleLyricVariant,
+  onSyncToLine,
   onAdjustLyricOffset,
   onResetLyricOffset,
   realFft,
@@ -72,8 +85,11 @@ export function MediaPanel({
 }: MediaPanelProps) {
   const { t } = useI18n();
   const [lyricsRefreshing, setLyricsRefreshing] = useState(false);
+  const [lyricsDrawerOpen, setLyricsDrawerOpen] = useState(false);
+  const activeLineRef = useRef<HTMLButtonElement | null>(null);
 
   const hasTrack = Boolean(media.title && media.state !== 'unavailable');
+  const variantCount = lyrics?.variants?.length ?? 0;
   const hasTimeline =
     typeof media.durationSec === 'number' &&
     media.durationSec > 1 &&
@@ -81,6 +97,16 @@ export function MediaPanel({
   const progressPct = hasTimeline
     ? Math.max(0, Math.min(100, (livePositionSec / (media.durationSec ?? 1)) * 100))
     : 0;
+
+  useEffect(() => {
+    if (!hasTrack) setLyricsDrawerOpen(false);
+  }, [hasTrack]);
+
+  useEffect(() => {
+    if (lyricsDrawerOpen && activeLineRef.current) {
+      activeLineRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [lyricsDrawerOpen, activeLyricIndex]);
 
   const handleRefreshLyrics = async () => {
     if (!hasTrack || lyricsRefreshing) return;
@@ -111,6 +137,130 @@ export function MediaPanel({
     }
     return t('Đang tải lời bài hát...', 'Loading lyrics...');
   };
+
+  if (lyricsDrawerOpen && hasTrack && lyricLines.length > 0) {
+    return (
+      <section className="media-panel lyrics-drawer-mode">
+        <div className="lyrics-drawer-header">
+          <div className="lyrics-drawer-title-col">
+            <span className="lyrics-tag">{t('KHỚP LỜI', 'SYNC LYRICS')}</span>
+            <span className="lyrics-drawer-hint">
+              {t(
+                'Nhấn vào câu đang hát để đồng bộ đúng nhịp video',
+                'Tap the line currently sung to lock sync with video',
+              )}
+            </span>
+          </div>
+          <div className="lyrics-actions">
+            {variantCount > 1 && (
+              <button
+                type="button"
+                className="lyrics-variant-btn"
+                title={t('Đổi bản lời (Studio / MV)', 'Switch lyrics timing version')}
+                onClick={() => {
+                  onPlayClick();
+                  onCycleLyricVariant();
+                }}
+              >
+                {t(`Bản ${(lyricVariantIndex % variantCount) + 1}/${variantCount}`, `Ver ${(lyricVariantIndex % variantCount) + 1}/${variantCount}`)}
+              </button>
+            )}
+            {lyricOffsetSec !== 0 && (
+              <button
+                type="button"
+                className="lyrics-offset-val is-pill"
+                title={t('Đặt lại độ lệch 0s', 'Reset offset to 0s')}
+                onClick={() => {
+                  onPlayClick();
+                  onResetLyricOffset();
+                }}
+              >
+                {lyricOffsetSec > 0 ? `+${lyricOffsetSec.toFixed(1)}s` : `${lyricOffsetSec.toFixed(1)}s`}
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-chip"
+              title={t('Quay lại trình phát', 'Back to player')}
+              onClick={() => {
+                onPlayClick();
+                setLyricsDrawerOpen(false);
+              }}
+            >
+              <X size={12} />
+            </button>
+          </div>
+        </div>
+
+        <div className="lyrics-drawer-list">
+          {lyricLines.map((ln, idx) => {
+            const isCurrent = idx === activeLyricIndex;
+            const isPast = activeLyricIndex >= 0 && idx < activeLyricIndex;
+            return (
+              <button
+                key={`${idx}-${ln.timeSec}`}
+                ref={isCurrent ? activeLineRef : undefined}
+                type="button"
+                className={`lyrics-drawer-row ${isCurrent ? 'is-current' : ''} ${isPast ? 'is-past' : ''}`}
+                title={t('Nhấn để khớp lời tại câu này ngay lúc này', 'Click to sync lyrics to this line right now')}
+                onClick={() => {
+                  onPlayClick();
+                  onSyncToLine(ln.timeSec);
+                }}
+              >
+                <span className="lyrics-row-time">{formatSec(ln.timeSec)}</span>
+                <span className="lyrics-row-text">{ln.text}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="lyrics-drawer-footer">
+          <div className="transport-group">
+            <button
+              type="button"
+              className="icon-chip"
+              onClick={() => {
+                onPlayClick();
+                void bridge.sendMediaCommand('previous');
+              }}
+            >
+              <SkipBack size={12} />
+            </button>
+            <button
+              type="button"
+              className="icon-chip accent-chip"
+              onClick={() => {
+                onPlayClick();
+                void bridge.sendMediaCommand('play-pause');
+              }}
+            >
+              {media.state === 'playing' ? <Pause size={12} /> : <Play size={12} />}
+            </button>
+            <button
+              type="button"
+              className="icon-chip"
+              onClick={() => {
+                onPlayClick();
+                void bridge.sendMediaCommand('next');
+              }}
+            >
+              <SkipForward size={12} />
+            </button>
+          </div>
+          {hasTimeline && (
+            <div className="media-timeline" style={{ flex: 1 }}>
+              <span className="media-time-label">{formatSec(livePositionSec)}</span>
+              <div className="media-progress-track">
+                <div className="media-progress-fill" style={{ width: `${progressPct.toFixed(2)}%` }} />
+              </div>
+              <span className="media-time-label">{formatSec(media.durationSec ?? 0)}</span>
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="media-panel">
@@ -240,7 +390,29 @@ export function MediaPanel({
       <div className={`lyrics-card ${activeLyricText || isIntroWait ? 'has-lyrics' : ''}`}>
         <div className="lyrics-card-head">
           <span className="lyrics-tag">{t('LỜI NHẠC', 'LYRICS')}</span>
-          <div className="lyrics-lines-wrap">
+          <div
+            className={`lyrics-lines-wrap ${lyricLines.length > 0 ? 'is-clickable' : ''}`}
+            role={lyricLines.length > 0 ? 'button' : undefined}
+            tabIndex={lyricLines.length > 0 ? 0 : undefined}
+            title={
+              lyricLines.length > 0
+                ? t('Nhấn để mở danh sách lời & chạm vào câu đang hát để khớp nhịp', 'Click to open full lyrics & tap active line to sync')
+                : undefined
+            }
+            onClick={() => {
+              if (lyricLines.length > 0) {
+                onPlayClick();
+                setLyricsDrawerOpen(true);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (lyricLines.length > 0 && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                onPlayClick();
+                setLyricsDrawerOpen(true);
+              }
+            }}
+          >
             {isIntroWait ? (
               <>
                 <span className="lyrics-line is-intro">♪ {t('Nhạc dạo...', 'Instrumental...')}</span>
@@ -260,12 +432,25 @@ export function MediaPanel({
 
           {hasTrack && (
             <div className="lyrics-actions">
+              {variantCount > 1 && (
+                <button
+                  type="button"
+                  className="lyrics-variant-btn"
+                  title={t('Đổi bản lời (Studio / MV)', 'Switch lyrics version (Studio / MV)')}
+                  onClick={() => {
+                    onPlayClick();
+                    onCycleLyricVariant();
+                  }}
+                >
+                  {`${(lyricVariantIndex % variantCount) + 1}/${variantCount}`}
+                </button>
+              )}
               {lyrics?.status === 'found' && lyrics.synced && (
                 <div
                   className="lyrics-offset-group"
                   title={t(
-                    'Chỉnh khớp lời sớm/trễ nếu MV có đoạn dạo khác bản gốc',
-                    'Nudge lyrics earlier/later to match MV intros',
+                    'Chỉnh sớm/trễ ±0.5s hoặc bấm vào lời để chọn câu khớp tức thì',
+                    'Nudge ±0.5s or click lyrics to tap-sync any line',
                   )}
                 >
                   <button
@@ -304,6 +489,19 @@ export function MediaPanel({
                     <Plus size={10} />
                   </button>
                 </div>
+              )}
+              {lyricLines.length > 0 && (
+                <button
+                  type="button"
+                  className="icon-chip"
+                  title={t('Mở toàn bộ lời & chạm câu để khớp nhịp', 'Open full lyrics & tap line to sync')}
+                  onClick={() => {
+                    onPlayClick();
+                    setLyricsDrawerOpen(true);
+                  }}
+                >
+                  <ListMusic size={11} />
+                </button>
               )}
               <button
                 type="button"

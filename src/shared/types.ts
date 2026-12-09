@@ -34,6 +34,7 @@ export interface MediaTrackInfo {
   artworkUrl?: string;
   positionSec?: number;
   durationSec?: number;
+  playbackRate?: number;
   state: MediaPlaybackState;
   updatedAt: number;
 }
@@ -43,11 +44,21 @@ export interface LyricLine {
   text: string;
 }
 
+export interface LyricsVariant {
+  id: string;
+  label: string;
+  synced: boolean;
+  durationSec?: number;
+  lines: LyricLine[];
+}
+
 export interface LyricsPayload {
   trackKey: string;
   status: 'loading' | 'found' | 'not_found';
   synced: boolean;
   lines: LyricLine[];
+  variants?: LyricsVariant[];
+  activeVariantIndex?: number;
   fetchedAt: number;
 }
 

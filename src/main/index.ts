@@ -203,17 +203,19 @@ async function pollMedia(): Promise<void> {
     next.sourceApp !== latestMedia.sourceApp;
 
   const stateChanged = next.state !== latestMedia.state;
+  const rateChanged = (next.playbackRate ?? 1) !== (latestMedia.playbackRate ?? 1);
 
   let posJumped = false;
   if (typeof next.positionSec === 'number') {
-    if (!lastPosAnchor || trackChanged || stateChanged) {
+    if (!lastPosAnchor || trackChanged || stateChanged || rateChanged) {
       posJumped = true;
     } else {
+      const rate = latestMedia.playbackRate ?? 1;
       const expected =
         latestMedia.state === 'playing'
-          ? lastPosAnchor.posSec + (Date.now() - lastPosAnchor.tsMs) / 1000
+          ? lastPosAnchor.posSec + ((Date.now() - lastPosAnchor.tsMs) / 1000) * rate
           : lastPosAnchor.posSec;
-      if (Math.abs(next.positionSec - expected) >= 1.4) {
+      if (Math.abs(next.positionSec - expected) >= 0.55) {
         posJumped = true;
       }
     }
@@ -224,6 +226,7 @@ async function pollMedia(): Promise<void> {
   const changed =
     trackChanged ||
     stateChanged ||
+    rateChanged ||
     next.artworkUrl !== latestMedia.artworkUrl ||
     next.durationSec !== latestMedia.durationSec ||
     posJumped;
@@ -424,30 +427,48 @@ async function bootstrap(): Promise<void> {
     pluginLoader,
     runtime,
     getLatestMedia: () => latestMedia,
-    getInitialSnapshot: (): IslandStateSnapshot => ({
-      platform: adapter.platform,
-      systemLocale: app.getLocale(),
-      telemetry: runtime.telemetry,
-      media: latestMedia,
-      lyrics: lyricsService.get(),
-      audioOutputs: runtime.outputs,
-      bluetooth: latestBluetooth,
-      weather: weatherService.get(),
-      meetings: calendarService.list(),
-      notes: notebookService.list(),
-      voiceMemos: voiceMemoService.list(),
-      life: lifeStore.get(),
-      activities: activityQueue.list(),
-      shelf: fileShelf.list(),
-      clipboard: clipboardHistory.list(),
-      displays: windowManager.getDisplays(),
-      plugins: pluginLoader.list(),
-      lanShare: lanShareService.get(),
-      settings: settingsStore.get(),
-      caffeineActive: isCaffeineActive(),
-      webhookPort: webhookServer.port,
-      autoLaunch: getAutoLaunchEnabled(),
-    }),
+    getInitialSnapshot: (): IslandStateSnapshot => {
+      const snapMedia =
+        latestMedia.state === 'playing' && typeof latestMedia.positionSec === 'number'
+          ? {
+              ...latestMedia,
+              positionSec: Math.min(
+                latestMedia.durationSec ?? Number.POSITIVE_INFINITY,
+                Number(
+                  (
+                    latestMedia.positionSec +
+                    ((Date.now() - latestMedia.updatedAt) / 1000) * (latestMedia.playbackRate ?? 1)
+                  ).toFixed(2),
+                ),
+              ),
+              updatedAt: Date.now(),
+            }
+          : latestMedia;
+      return {
+        platform: adapter.platform,
+        systemLocale: app.getLocale(),
+        telemetry: runtime.telemetry,
+        media: snapMedia,
+        lyrics: lyricsService.get(),
+        audioOutputs: runtime.outputs,
+        bluetooth: latestBluetooth,
+        weather: weatherService.get(),
+        meetings: calendarService.list(),
+        notes: notebookService.list(),
+        voiceMemos: voiceMemoService.list(),
+        life: lifeStore.get(),
+        activities: activityQueue.list(),
+        shelf: fileShelf.list(),
+        clipboard: clipboardHistory.list(),
+        displays: windowManager.getDisplays(),
+        plugins: pluginLoader.list(),
+        lanShare: lanShareService.get(),
+        settings: settingsStore.get(),
+        caffeineActive: isCaffeineActive(),
+        webhookPort: webhookServer.port,
+        autoLaunch: getAutoLaunchEnabled(),
+      };
+    },
     sendToRenderer,
     pollMedia,
     refreshTray: () => trayManager.refresh(),
@@ -497,7 +518,7 @@ async function bootstrap(): Promise<void> {
 
   timers.push(
     setInterval(() => void pollTelemetry(), 1500),
-    setInterval(() => void pollMedia(), 1800),
+    setInterval(() => void pollMedia(), 1000),
     setInterval(() => void pollDevices(), 14_000),
     setInterval(() => void pollFullscreen(), 1400),
     setInterval(() => {

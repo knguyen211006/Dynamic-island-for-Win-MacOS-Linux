@@ -264,6 +264,12 @@ export class WindowsAdapter implements PlatformAdapter {
       typeof res.data.durationSec === 'number' && Number.isFinite(res.data.durationSec)
         ? res.data.durationSec
         : undefined;
+    const rate =
+      typeof res.data.playbackRate === 'number' &&
+      Number.isFinite(res.data.playbackRate) &&
+      res.data.playbackRate > 0.2
+        ? res.data.playbackRate
+        : 1;
 
     return {
       title: String(res.data.title ?? ''),
@@ -273,6 +279,7 @@ export class WindowsAdapter implements PlatformAdapter {
       artworkUrl: art,
       positionSec: posSec,
       durationSec: durSec,
+      playbackRate: rate,
       state,
       updatedAt: Date.now(),
     };
