@@ -138,6 +138,7 @@ interface LrcLibItem {
 export class LyricsService {
   private current: LyricsPayload | null = null;
   private lastTrackKey = '';
+  private externalTrackKey = '';
   private fetchSeq = 0;
   private readonly cache = new Map<string, LyricsPayload>();
   private readonly artCache = new Map<string, string | null>();
@@ -152,8 +153,79 @@ export class LyricsService {
     return this.current;
   }
 
+  public setExternalSyncedLyrics(
+    trackKey: string,
+    rawLines: LyricLine[],
+    durationSec?: number,
+  ): void {
+    const cleaned = rawLines
+      .filter((l) => typeof l.timeSec === 'number' && Number.isFinite(l.timeSec) && l.timeSec >= 0)
+      .map((l) => ({ timeSec: l.timeSec, text: String(l.text ?? '').trim() }))
+      .sort((a, b) => a.timeSec - b.timeSec);
+    if (cleaned.filter((l) => l.text.length > 0).length < 2) return;
+
+    this.externalTrackKey = trackKey;
+    this.lastTrackKey = trackKey;
+    this.fetchSeq++;
+
+    const payload: LyricsPayload = {
+      trackKey,
+      status: 'found',
+      synced: true,
+      source: 'youtube',
+      durationDeltaSec: 0,
+      lines: cleaned,
+      variants: [
+        {
+          id: 'yt-exact',
+          label: 'YouTube',
+          synced: true,
+          durationSec,
+          lines: cleaned,
+        },
+      ],
+      activeVariantIndex: 0,
+      fetchedAt: Date.now(),
+    };
+    this.current = payload;
+    this.emit();
+  }
+
+  public setExternalLiveCaption(trackKey: string, positionSec: number, captionText: string): void {
+    // Do not downgrade full YouTube timed captions to single-line DOM captions
+    if (
+      this.externalTrackKey === trackKey &&
+      this.current?.source === 'youtube' &&
+      this.current.lines.length >= 4
+    ) {
+      return;
+    }
+    const clean = captionText.replace(/\s+/g, ' ').trim();
+    this.externalTrackKey = trackKey;
+    this.lastTrackKey = trackKey;
+    this.fetchSeq++;
+    const lines: LyricLine[] = clean
+      ? [{ timeSec: Math.max(0, positionSec - 0.1), text: clean }]
+      : [{ timeSec: Math.max(0, positionSec + 9999), text: ' ' }];
+    this.current = {
+      trackKey,
+      status: 'found',
+      synced: true,
+      source: 'youtube',
+      durationDeltaSec: 0,
+      lines,
+      fetchedAt: Date.now(),
+    };
+    this.emit();
+  }
+
+  public clearExternalOverride(): void {
+    this.externalTrackKey = '';
+  }
+
   public async refresh(media: MediaTrackInfo): Promise<LyricsPayload | null> {
     if (!media.title || media.state === 'unavailable') return null;
+    this.externalTrackKey = '';
     const key = this.buildCacheKey(media);
     this.cache.delete(key);
     this.lastTrackKey = '';
@@ -409,10 +481,17 @@ export class LyricsService {
           lines: r.lines,
         }));
 
+        const durDelta =
+          targetDur !== null && typeof variants[0].durationSec === 'number' && variants[0].durationSec > 10
+            ? Math.round(targetDur - variants[0].durationSec)
+            : undefined;
+
         const payload: LyricsPayload = {
           trackKey: key,
           status: 'found',
           synced: true,
+          source: 'lrclib',
+          durationDeltaSec: durDelta,
           lines: variants[0].lines,
           variants,
           activeVariantIndex: 0,

@@ -608,9 +608,16 @@ function Handle-Command($req) {
                 $script:LastThumbDataUrl = ''
                 $script:ThumbRetryCount = 0
             }
-            if ([string]::IsNullOrEmpty($script:LastThumbDataUrl) -and $script:ThumbRetryCount -lt 5 -and $props -and $props.Thumbnail) {
+            # Re-read thumbnail across the first 4 polls so if Chrome initially sends its small browser logo
+            # before YouTube finishes loading the real video cover, we automatically upgrade to the real cover!
+            if ($script:ThumbRetryCount -lt 4 -and $props -and $props.Thumbnail) {
                 $script:ThumbRetryCount++
-                $script:LastThumbDataUrl = Read-ThumbnailDataUrl $props.Thumbnail
+                $freshThumb = Read-ThumbnailDataUrl $props.Thumbnail
+                if (-not [string]::IsNullOrEmpty($freshThumb)) {
+                    if ([string]::IsNullOrEmpty($script:LastThumbDataUrl) -or $freshThumb.Length -gt $script:LastThumbDataUrl.Length) {
+                        $script:LastThumbDataUrl = $freshThumb
+                    }
+                }
             }
 
             $posSec = $null

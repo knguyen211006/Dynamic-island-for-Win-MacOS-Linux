@@ -56,10 +56,26 @@ export interface LyricsPayload {
   trackKey: string;
   status: 'loading' | 'found' | 'not_found';
   synced: boolean;
+  source?: 'youtube' | 'lrclib';
+  durationDeltaSec?: number;
   lines: LyricLine[];
   variants?: LyricsVariant[];
   activeVariantIndex?: number;
   fetchedAt: number;
+}
+
+export interface BrowserMediaSyncPayload {
+  videoId: string;
+  title: string;
+  artist: string;
+  sourceApp?: string;
+  artworkUrl?: string;
+  state: 'playing' | 'paused';
+  positionSec: number;
+  durationSec: number;
+  playbackRate?: number;
+  liveCaption?: string;
+  lines?: LyricLine[];
 }
 
 export interface AudioOutputDevice {

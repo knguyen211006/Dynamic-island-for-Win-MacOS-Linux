@@ -5,6 +5,7 @@ import { IPC_CHANNELS } from '../shared/ipc';
 import type {
   AppLanguage,
   BluetoothDeviceInfo,
+  BrowserMediaSyncPayload,
   IslandSettings,
   IslandStateSnapshot,
   MediaTrackInfo,
@@ -189,8 +190,108 @@ async function pollTelemetry(): Promise<void> {
 let lastFallbackArtKey = '';
 let lastFallbackArtUrl: string | undefined = undefined;
 let lastPosAnchor: { posSec: number; tsMs: number } | null = null;
+let lastBrowserSyncTs = 0;
+let lastBrowserVideoId = '';
+let lastBrowserCaptionsLoadedFor = '';
+let lastBrowserLiveCaption = '__INIT__';
+
+function handleBrowserMediaSync(payload: BrowserMediaSyncPayload): void {
+  const now = Date.now();
+  lastBrowserSyncTs = now;
+
+  const ytKey = `yt:${payload.videoId || payload.title}`;
+  const videoChanged = payload.videoId !== lastBrowserVideoId;
+  if (videoChanged) {
+    lastBrowserVideoId = payload.videoId;
+    lastBrowserCaptionsLoadedFor = '';
+    lastBrowserLiveCaption = '__INIT__';
+  }
+
+  const next: MediaTrackInfo = {
+    title: payload.title.trim(),
+    artist: (payload.artist || '').trim(),
+    album: 'YouTube',
+    sourceApp: payload.sourceApp || 'Chrome',
+    artworkUrl:
+      payload.artworkUrl ||
+      (payload.videoId ? `https://i.ytimg.com/vi/${payload.videoId}/hqdefault.jpg` : latestMedia.artworkUrl),
+    positionSec: Number(payload.positionSec.toFixed(2)),
+    durationSec:
+      typeof payload.durationSec === 'number' && payload.durationSec > 1
+        ? Number(payload.durationSec.toFixed(1))
+        : undefined,
+    playbackRate:
+      typeof payload.playbackRate === 'number' && payload.playbackRate > 0.2
+        ? payload.playbackRate
+        : 1,
+    state: payload.state === 'playing' ? 'playing' : 'paused',
+    updatedAt: now,
+  };
+
+  const trackChanged =
+    next.title !== latestMedia.title ||
+    next.artist !== latestMedia.artist ||
+    next.sourceApp !== latestMedia.sourceApp;
+  const stateChanged = next.state !== latestMedia.state;
+  const rateChanged = (next.playbackRate ?? 1) !== (latestMedia.playbackRate ?? 1);
+
+  let posJumped = false;
+  if (!lastPosAnchor || trackChanged || stateChanged || rateChanged || videoChanged) {
+    posJumped = true;
+  } else {
+    const rate = latestMedia.playbackRate ?? 1;
+    const expected =
+      latestMedia.state === 'playing'
+        ? lastPosAnchor.posSec + ((now - lastPosAnchor.tsMs) / 1000) * rate
+        : lastPosAnchor.posSec;
+    if (Math.abs((next.positionSec ?? 0) - expected) >= 0.45) {
+      posJumped = true;
+    }
+  }
+
+  if (posJumped && typeof next.positionSec === 'number') {
+    lastPosAnchor = { posSec: next.positionSec, tsMs: now };
+  }
+
+  const shouldEmit =
+    videoChanged ||
+    trackChanged ||
+    stateChanged ||
+    rateChanged ||
+    posJumped ||
+    next.artworkUrl !== latestMedia.artworkUrl;
+
+  latestMedia = next;
+  if (shouldEmit) {
+    sendToRenderer(IPC_CHANNELS.MEDIA_UPDATE, latestMedia);
+  }
+
+  if (Array.isArray(payload.lines) && payload.lines.length >= 2) {
+    if (lastBrowserCaptionsLoadedFor !== ytKey) {
+      lastBrowserCaptionsLoadedFor = ytKey;
+      lyricsService.setExternalSyncedLyrics(ytKey, payload.lines, next.durationSec);
+    }
+  } else if (typeof payload.liveCaption === 'string' && lastBrowserCaptionsLoadedFor !== ytKey) {
+    if (payload.liveCaption !== lastBrowserLiveCaption) {
+      lastBrowserLiveCaption = payload.liveCaption;
+      lyricsService.setExternalLiveCaption(ytKey, payload.positionSec, payload.liveCaption);
+    }
+  } else if (videoChanged || trackChanged) {
+    lyricsService.clearExternalOverride();
+    void lyricsService.syncForTrack(latestMedia);
+  }
+}
 
 async function pollMedia(): Promise<void> {
+  // Yield to exact live browser extension sync while active
+  if (Date.now() - lastBrowserSyncTs < 4500) {
+    return;
+  }
+  if (lastBrowserVideoId) {
+    lastBrowserVideoId = '';
+    lastBrowserCaptionsLoadedFor = '';
+    lyricsService.clearExternalOverride();
+  }
   const next = await adapter.getMediaTrack();
   const trackKey = `${next.title}|${next.artist}|${next.sourceApp}`;
   if (!next.artworkUrl && next.title && trackKey === lastFallbackArtKey && lastFallbackArtUrl) {
@@ -322,6 +423,7 @@ async function bootstrap(): Promise<void> {
   smartDropService = new SmartDropService();
   pluginLoader = new PluginLoaderService();
   webhookServer = new LiveActivityWebhookServer(activityQueue);
+  webhookServer.onMediaSync(handleBrowserMediaSync);
   windowManager = new IslandWindowManager(adapter);
 
   const [initialSettings] = await Promise.all([

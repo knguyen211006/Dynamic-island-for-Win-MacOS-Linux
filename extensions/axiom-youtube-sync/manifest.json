@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Axiom Island — YouTube Live Lyrics Sync",
+  "version": "1.0.0",
+  "description": "Đồng bộ chính xác từng mili-giây thời lượng, ảnh bìa HD và phụ đề/lời bài hát trực tiếp từ YouTube sang Axiom Island.",
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://music.youtube.com/*"
+      ],
+      "js": [
+        "pageHook.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://music.youtube.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

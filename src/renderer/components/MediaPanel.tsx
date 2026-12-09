@@ -421,6 +421,32 @@ export function MediaPanel({
       <div className={`lyrics-card ${activeLyricText || isIntroWait ? 'has-lyrics' : ''}`}>
         <div className="lyrics-card-head">
           <span className="lyrics-tag">{t('LỜI NHẠC', 'LYRICS')}</span>
+          {lyrics?.source === 'youtube' && (
+            <span className="lyrics-source-pill is-yt" title={t('Đồng bộ trực tiếp theo phụ đề gốc YouTube', 'Synced directly to YouTube video captions')}>
+              YT LIVE
+            </span>
+          )}
+          {lyrics?.source === 'lrclib' &&
+            typeof lyrics.durationDeltaSec === 'number' &&
+            Math.abs(lyrics.durationDeltaSec) >= 5 &&
+            lyricOffsetSec === 0 && (
+              <button
+                type="button"
+                className="lyrics-source-pill is-mv-warn"
+                title={t(
+                  `Video dài hơn bản thu âm ${Math.abs(lyrics.durationDeltaSec)}s — nhấn để chạm đúng câu đang hát`,
+                  `Video differs from studio audio by ${Math.abs(lyrics.durationDeltaSec)}s — click to tap-sync`,
+                )}
+                onClick={() => {
+                  onPlayClick();
+                  setLyricsDrawerOpen(true);
+                }}
+              >
+                {lyrics.durationDeltaSec > 0
+                  ? `MV +${lyrics.durationDeltaSec}s`
+                  : `MV ${lyrics.durationDeltaSec}s`}
+              </button>
+            )}
           <div
             className={`lyrics-lines-wrap ${lyricLines.length > 0 ? 'is-clickable' : ''}`}
             role={lyricLines.length > 0 ? 'button' : undefined}

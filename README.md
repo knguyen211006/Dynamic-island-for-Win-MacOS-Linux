@@ -2,7 +2,7 @@
 
 **Axiom Island** là ứng dụng **Dynamic Island** đa nền tảng chạy nổi ở đỉnh màn hình cho **Windows**, **macOS** và **Linux**, xây dựng bằng **Electron 35**, **React 19**, **TypeScript 5.7**, **Vite 6** và bộ máy vật lý lò xo **RK4** 60fps.
 
-![Version](https://img.shields.io/badge/version-4.5.0-0ea5e9?style=flat-square)
+![Version](https://img.shields.io/badge/version-4.6.0-0ea5e9?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-10b981?style=flat-square)
 ![Electron](https://img.shields.io/badge/Electron-35-47848f?style=flat-square)
 ![React](https://img.shields.io/badge/React-19-61dafb?style=flat-square)
@@ -87,8 +87,9 @@ Sau đó mở lại **Axiom Island** như bình thường.
 ## Các phân hệ tính năng
 
 ### 1. Media & Lời bài hát
-- Điều khiển phát/tạm dừng, chuyển bài trực tiếp từ hệ điều hành (Spotify, trình duyệt, trình phát nhạc...).
-- Hiển thị ảnh bìa, phổ sóng âm trực quan và lời bài hát đồng bộ tự động qua LRCLIB.
+- Điều khiển phát/tạm dừng, chuyển bài trực tiếp từ hệ điều hành (Spotify, trình duyệt, trình phát nhạc...), bấm vào ảnh bìa để quay lại đúng nơi đang phát.
+- Hiển thị ảnh bìa HD, phổ sóng âm trực quan, thanh tiến độ và lời bài hát đồng bộ qua **LRCLIB** (khớp chuẩn cho Spotify / Apple Music / bản thu âm).
+- **Đồng bộ lời chuẩn 100% cho MV YouTube (Tiện ích Chrome/Edge đi kèm)**: Cài thư mục [`extensions/axiom-youtube-sync`](extensions/axiom-youtube-sync) vào `chrome://extensions` (bật **Developer mode → Load unpacked**) để lấy trực tiếp phụ đề gốc từng mili-giây & ảnh bìa HD từ chính video YouTube bạn đang xem — không bị lệch intro MV.
 
 ### 2. Ghi chú & Ghi âm (Notes)
 - Ghi chú nhanh dạng sổ tay có tìm kiếm, ghim và lưu cục bộ.

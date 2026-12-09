@@ -1,18 +1,24 @@
 import http from 'node:http';
-import type { ActivityPayloadInput } from '../../shared/types';
+import type { ActivityPayloadInput, BrowserMediaSyncPayload } from '../../shared/types';
 import type { ActivityQueueService } from './activityQueue';
 
 const MAX_BODY_BYTES = 16 * 1024;
+const MAX_MEDIA_SYNC_BYTES = 512 * 1024;
 
 export class LiveActivityWebhookServer {
   private server: http.Server | null = null;
   private activePort: number;
+  private mediaSyncHandler: ((payload: BrowserMediaSyncPayload) => void) | null = null;
 
   constructor(
     private readonly queue: ActivityQueueService,
     private readonly preferredPort = 47821,
   ) {
     this.activePort = preferredPort;
+  }
+
+  public onMediaSync(handler: (payload: BrowserMediaSyncPayload) => void): void {
+    this.mediaSyncHandler = handler;
   }
 
   public get port(): number {
@@ -64,8 +70,40 @@ export class LiveActivityWebhookServer {
     res: http.ServerResponse,
   ): Promise<void> {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+    if (req.method === 'OPTIONS') {
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
 
     const url = new URL(req.url || '/', 'http://127.0.0.1');
+
+    if (req.method === 'POST' && url.pathname === '/media-sync') {
+      try {
+        const body = await this.readJsonBody(req, MAX_MEDIA_SYNC_BYTES);
+        if (!body || typeof body.title !== 'string' || typeof body.positionSec !== 'number') {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ ok: false, error: 'Invalid media sync payload' }));
+          return;
+        }
+        this.mediaSyncHandler?.(body as unknown as BrowserMediaSyncPayload);
+        res.statusCode = 200;
+        res.end(JSON.stringify({ ok: true }));
+      } catch (err) {
+        res.statusCode = 400;
+        res.end(
+          JSON.stringify({
+            ok: false,
+            error: err instanceof Error ? err.message : 'Invalid JSON payload',
+          }),
+        );
+      }
+      return;
+    }
 
     if (req.method === 'GET' && url.pathname === '/health') {
       res.statusCode = 200;
@@ -114,14 +152,17 @@ export class LiveActivityWebhookServer {
     res.end(JSON.stringify({ ok: false, error: 'Not found' }));
   }
 
-  private readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  private readJsonBody(
+    req: http.IncomingMessage,
+    maxBytes = MAX_BODY_BYTES,
+  ): Promise<Record<string, unknown>> {
     return new Promise((resolve, reject) => {
       const chunks: Buffer[] = [];
       let total = 0;
 
       req.on('data', (chunk: Buffer) => {
         total += chunk.length;
-        if (total > MAX_BODY_BYTES) {
+        if (total > maxBytes) {
           reject(new Error('Payload too large'));
           req.destroy();
           return;
