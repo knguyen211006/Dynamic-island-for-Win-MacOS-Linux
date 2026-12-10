@@ -16,7 +16,7 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            cmd: pnpm dist:win
+            cmd: pnpm build && pnpm exec electron-builder --win --publish never -c.win.signAndEditExecutable=true
           - os: macos-latest
             cmd: pnpm dist:mac
           - os: ubuntu-latest

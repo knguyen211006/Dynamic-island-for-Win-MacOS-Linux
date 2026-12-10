@@ -1,5 +1,6 @@
+import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, screen, type Display } from 'electron';
+import { app, BrowserWindow, nativeImage, screen, type Display } from 'electron';
 import { OVERLAY_HEIGHT, OVERLAY_WIDTH } from '../shared/defaults';
 import type { DisplayDescriptor, IslandPosition, IslandRect } from '../shared/types';
 import { buildRoundedRectShape } from '../shared/windowShape';
@@ -130,12 +131,16 @@ export class IslandWindowManager {
     this.activeDisplayId = display.id;
     const { x, y } = this.computeOrigin(display);
 
+    const appIconPath = path.join(__dirname, '..', 'assets', 'icon.png');
+    const appIcon = fs.existsSync(appIconPath) ? nativeImage.createFromPath(appIconPath) : null;
+
     const win = new BrowserWindow({
       width: OVERLAY_WIDTH,
       height: OVERLAY_HEIGHT,
       x,
       y,
       title: '',
+      ...(appIcon && !appIcon.isEmpty() ? { icon: appIcon } : {}),
       frame: false,
       thickFrame: false,
       roundedCorners: false,

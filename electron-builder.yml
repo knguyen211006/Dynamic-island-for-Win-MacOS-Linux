@@ -7,9 +7,11 @@ directories:
 files:
   - dist/**/*
   - dist-electron/**/*
+  - assets/icon.png
   - package.json
 asar: true
 win:
+  icon: assets/icon.ico
   signAndEditExecutable: false
   target:
     - target: nsis
@@ -21,10 +23,14 @@ win:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  installerIcon: assets/icon.ico
+  uninstallerIcon: assets/icon.ico
+  installerHeaderIcon: assets/icon.ico
   artifactName: Axiom-Island-Windows-Setup.${ext}
 portable:
   artifactName: Axiom-Island-Windows-Portable.${ext}
 mac:
+  icon: assets/icon.icns
   category: public.app-category.utilities
   darkModeSupport: true
   extendInfo:
@@ -36,6 +42,7 @@ mac:
         - arm64
         - x64
 linux:
+  icon: assets/icon.png
   category: Utility
   artifactName: Axiom-Island-Linux-${arch}.${ext}
   target:

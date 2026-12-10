@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { app, Menu, nativeImage, Tray, type MenuItemConstructorOptions } from 'electron';
 import { resolveLanguage, tr } from '../shared/i18n';
 import { IPC_CHANNELS } from '../shared/ipc';
@@ -33,8 +35,14 @@ export class TrayManager {
 
   public create(): void {
     if (this.tray) return;
-    const dataUrl = `data:image/svg+xml;base64,${Buffer.from(TRAY_ICON_SVG).toString('base64')}`;
-    const icon = nativeImage.createFromDataURL(dataUrl).resize({ width: 18, height: 18 });
+    const appIconPath = path.join(__dirname, '..', 'assets', 'icon.png');
+    const icon = fs.existsSync(appIconPath)
+      ? nativeImage.createFromPath(appIconPath).resize({ width: 20, height: 20, quality: 'best' })
+      : nativeImage
+          .createFromDataURL(
+            `data:image/svg+xml;base64,${Buffer.from(TRAY_ICON_SVG).toString('base64')}`,
+          )
+          .resize({ width: 18, height: 18 });
     this.tray = new Tray(icon);
     this.refresh();
     this.tray.on('click', () => {

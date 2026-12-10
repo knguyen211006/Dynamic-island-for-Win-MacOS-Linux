@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon.png" alt="Axiom Island Icon" width="96" height="96" />
+</p>
+
 # Axiom Island — Dynamic Island cho Windows, macOS & Linux
 
 **Axiom Island** là ứng dụng **Dynamic Island** đa nền tảng chạy nổi ở đỉnh màn hình cho **Windows**, **macOS** và **Linux**, xây dựng bằng **Electron 35**, **React 19**, **TypeScript 5.7**, **Vite 6** và bộ máy vật lý lò xo **RK4** 60fps.
@@ -211,6 +215,7 @@ curl -X POST http://127.0.0.1:47821/activity \
 
 ```text
 ├── .github/workflows/   # CI đóng gói đa nền tảng Windows / macOS / Linux
+├── assets/              # Biểu tượng ứng dụng đa nền tảng (.ico, .icns, .png)
 ├── extensions/          # Tiện ích Chrome/Edge đồng bộ lời & phụ đề trực tiếp từ YouTube
 ├── scripts/             # Launcher khởi động Electron sạch biến môi trường
 ├── src/
@@ -222,6 +227,7 @@ curl -X POST http://127.0.0.1:47821/activity \
 │   │   ├── components/  # 7 tab chính, Command Palette và 4 nhóm Life Hub
 │   │   └── utils/       # Command Engine, formatters, xử lý ảnh WebP
 │   └── shared/          # Kiểu dữ liệu, hằng số, i18n, thuật toán bo góc & tiện ích
+├── LICENSE              # Giấy phép mã nguồn mở MIT
 ├── electron-builder.yml # Cấu hình đóng gói installer đa nền tảng
 ├── package.json
 ├── tsconfig.json
@@ -233,4 +239,4 @@ curl -X POST http://127.0.0.1:47821/activity \
 
 ## Giấy phép
 
-Phát hành theo giấy phép **MIT**.
+Phát hành theo giấy phép [**MIT**](LICENSE).
