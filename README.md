@@ -27,7 +27,9 @@ Chọn đúng loại máy tính bạn đang dùng, bấm nút tải rồi mở l
 2. Mở tệp vừa tải rồi bấm **Next → Install → Finish**.
 3. Thanh **Dynamic Island** sẽ tự xuất hiện ở chính giữa đỉnh màn hình.
 
-> **Nếu Windows hiện bảng cảnh báo màu xanh ("Windows protected your PC")**: do ứng dụng miễn phí chưa đăng ký chữ ký số trả phí của Microsoft. Bạn chỉ cần bấm **More info** (Thông tin thêm) → bấm **Run anyway** (Vẫn chạy) là cài bình thường.
+> **Nếu trình duyệt hoặc Windows hiện cảnh báo** (do ứng dụng miễn phí chưa mua chứng chỉ ký số trả phí của Microsoft):
+> - Trên **Microsoft Edge** (*"isn't commonly downloaded"*): di chuột vào tệp tải → bấm **`...`** → **Keep** → bấm mũi tên **`⌄`** trên nút **`Delete ⌄`** → chọn **Keep anyway**.
+> - Khi mở tệp cài thấy bảng xanh (*"Windows protected your PC"*): bấm **More info** (Thông tin thêm) → bấm **Run anyway** (Vẫn chạy) là cài bình thường.
 
 *(Không muốn cài đặt? Tải [**bản chạy trực tiếp (Portable)**](https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux/releases/latest/download/Axiom-Island-Windows-Portable.exe), tải về mở lên là dùng luôn).*
 

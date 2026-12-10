@@ -2,6 +2,7 @@ appId: com.axiom.island
 productName: Axiom Island
 npmRebuild: false
 publish: null
+afterPack: scripts/after-pack.cjs
 directories:
   output: release
 files:
