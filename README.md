@@ -6,7 +6,7 @@
 
 **Axiom Island** là ứng dụng **Dynamic Island** đa nền tảng chạy nổi ở đỉnh màn hình cho **Windows**, **macOS** và **Linux**, xây dựng bằng **Electron 35**, **React 19**, **TypeScript 5.7**, **Vite 6** và bộ máy vật lý lò xo **RK4** 60fps.
 
-![Version](https://img.shields.io/badge/version-v1.1-0ea5e9?style=flat-square)
+![Version](https://img.shields.io/badge/version-v1.2-0ea5e9?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-10b981?style=flat-square)
 ![Electron](https://img.shields.io/badge/Electron-35-47848f?style=flat-square)
 ![React](https://img.shields.io/badge/React-19-61dafb?style=flat-square)
@@ -179,7 +179,7 @@ pnpm dist:linux     # Đóng gói Linux (AppImage, .deb, .tar.gz)
 pnpm dist:linux:tar # Đóng gói nhanh Linux (.tar.gz x64)
 ```
 
-> **Lưu ý khi phát hành**: Bộ cài đóng gói trong `release/` không được đẩy vào nhánh Git mã nguồn. Khi tạo tag phiên bản dạng `v*` (ví dụ `v1.1.0`), GitHub Actions trong [`.github/workflows/release.yml`](.github/workflows/release.yml) sẽ tự động build bản cài cho Windows, macOS và Linux kèm tiện ích đồng bộ YouTube.
+> **Lưu ý khi phát hành**: Bộ cài đóng gói trong `release/` không được đẩy vào nhánh Git mã nguồn. Mỗi phiên bản phát hành tạo một tag riêng dạng `v*` (ví dụ `v1.1.0`, `v1.2.0`...) để luôn giữ nguyên các bản phát hành trước đó trên GitHub Releases; GitHub Actions trong [`.github/workflows/release.yml`](.github/workflows/release.yml) sẽ tự động build bản cài cho Windows, macOS và Linux kèm tiện ích đồng bộ YouTube.
 
 ---
 

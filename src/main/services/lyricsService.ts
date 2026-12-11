@@ -258,7 +258,7 @@ export class LyricsService {
         limit: '1',
       });
       const res = await fetch(`https://itunes.apple.com/search?${params.toString()}`, {
-        headers: { 'User-Agent': 'AxiomIsland/1.1' },
+        headers: { 'User-Agent': 'AxiomIsland/1.2' },
         signal: AbortSignal.timeout(4500),
       });
       if (!res.ok) {
@@ -318,7 +318,7 @@ export class LyricsService {
 
     const headers = {
       'User-Agent':
-        'AxiomIsland/1.1 (https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux)',
+        'AxiomIsland/1.2 (https://github.com/knguyen211006/Dynamic-island-for-Win-MacOS-Linux)',
     };
 
     const fetchItems = async (params: URLSearchParams): Promise<LrcLibItem[]> => {

@@ -30,7 +30,7 @@ function createFallbackBridge(): IslandBridgeApi {
   let mediaState: MediaTrackInfo = {
     title: 'Midnight Telemetry (Preview)',
     artist: 'Axiom Synth Engine',
-    album: 'Axiom Island v1.1',
+    album: 'Axiom Island v1.2',
     sourceApp: 'Preview',
     state: 'playing',
     updatedAt: Date.now(),
