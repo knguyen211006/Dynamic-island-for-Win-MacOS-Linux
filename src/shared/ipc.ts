@@ -76,6 +76,15 @@ export const IPC_CHANNELS = {
   SETTINGS_EXPORT_JSON: 'island:settings-export-json',
   SETTINGS_IMPORT_JSON: 'island:settings-import-json',
 
+  // AI Monitor & Alert Bell
+  AI_REFRESH: 'island:ai-refresh',
+  AI_TEST_REQUEST: 'island:ai-test-request',
+  AI_DISMISS_ALERT: 'island:ai-dismiss-alert',
+  AI_DISMISS_ACTIVE_ALERT: 'island:ai-dismiss-active-alert',
+  AI_CLEAR_ALERTS: 'island:ai-clear-alerts',
+  AI_MARK_ALL_READ: 'island:ai-mark-all-read',
+  AI_REMOVE_AGENT: 'island:ai-remove-agent',
+
   // Activities & Window
   ACTIVITY_PUSH: 'island:activity-push',
   ACTIVITY_DISMISS: 'island:activity-dismiss',
@@ -104,6 +113,8 @@ export const IPC_CHANNELS = {
   LAN_SHARE_UPDATE: 'island:event-lan-share',
   PLUGINS_UPDATE: 'island:event-plugins',
   SETTINGS_UPDATE_EVENT: 'island:event-settings',
+  AI_MONITOR_UPDATE: 'island:event-ai-monitor',
+  AI_ALERT_TRIGGERED: 'island:event-ai-alert-triggered',
   CAFFEINE_UPDATE: 'island:event-caffeine',
   DISPLAYS_UPDATE: 'island:event-displays',
   TOGGLE_EXPAND_SHORTCUT: 'island:event-toggle-expand',

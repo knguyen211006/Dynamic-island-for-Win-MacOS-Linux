@@ -6,6 +6,7 @@ import { IPC_CHANNELS } from '../shared/ipc';
 import type { AppLanguage } from '../shared/types';
 import type { ActivityQueueService } from './services/activityQueue';
 import type { LiveActivityWebhookServer } from './services/activityServer';
+import type { AiMonitorService } from './services/aiMonitorService';
 import type { SettingsStore } from './services/settingsStore';
 import type { IslandWindowManager } from './windowManager';
 
@@ -19,6 +20,7 @@ export interface TrayDeps {
   windowManager: IslandWindowManager;
   settingsStore: SettingsStore;
   activityQueue: ActivityQueueService;
+  aiMonitor: AiMonitorService;
   webhookServer: LiveActivityWebhookServer;
   sendToRenderer: (channel: string, payload: unknown) => void;
   isCaffeineActive: () => boolean;
@@ -26,6 +28,8 @@ export interface TrayDeps {
   getAutoLaunchEnabled: () => boolean;
   setAutoLaunchEnabled: (enabled: boolean) => boolean;
   setLanguage: (language: AppLanguage) => Promise<void>;
+  toggleAiBell: () => Promise<void>;
+  toggleAiMonitor: () => Promise<void>;
 }
 
 export class TrayManager {
@@ -149,6 +153,28 @@ export class TrayManager {
       {
         label: tr(lang, 'Chọn màn hình hiển thị', 'Select Display'),
         submenu: displayItems,
+      },
+      {
+        label: tr(lang, 'Giám sát AI đang chạy', 'Monitor Running AIs'),
+        type: 'checkbox',
+        checked: settings.aiMonitorEnabled,
+        click: () => {
+          void this.deps.toggleAiMonitor();
+        },
+      },
+      {
+        label: tr(lang, 'Chuông thông báo AI (Ting-Ting)', 'AI Alert Bell (Ting-Ting)'),
+        type: 'checkbox',
+        checked: settings.aiBellEnabled,
+        click: () => {
+          void this.deps.toggleAiBell();
+        },
+      },
+      {
+        label: tr(lang, 'Gửi thử thông báo AI (Ting-Ting)', 'Send Test AI Alert (Ting-Ting)'),
+        click: () => {
+          this.deps.aiMonitor.triggerTestRequest();
+        },
       },
       {
         label: tr(lang, 'Gửi thông báo Live thử nghiệm', 'Send Test Live Activity'),

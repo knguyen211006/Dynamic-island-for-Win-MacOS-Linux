@@ -21,6 +21,7 @@ import {
 } from './platform';
 import { ActivityQueueService } from './services/activityQueue';
 import { LiveActivityWebhookServer } from './services/activityServer';
+import { AiMonitorService } from './services/aiMonitorService';
 import { CalendarService } from './services/calendarService';
 import { ClipboardHistoryService } from './services/clipboardHistory';
 import { DevToolsService } from './services/devToolsService';
@@ -38,6 +39,9 @@ import { WeatherService } from './services/weatherService';
 import { TrayManager } from './trayManager';
 import { IslandWindowManager } from './windowManager';
 
+// Allow crisp Web Audio "Ting-Ting" notification bell chimes even before first click
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -48,6 +52,7 @@ let windowManager: IslandWindowManager;
 let trayManager: TrayManager;
 let settingsStore: SettingsStore;
 let activityQueue: ActivityQueueService;
+let aiMonitor: AiMonitorService;
 let webhookServer: LiveActivityWebhookServer;
 let fileShelf: FileShelfService;
 let clipboardHistory: ClipboardHistoryService;
@@ -157,6 +162,7 @@ function registerShortcuts(): void {
 function applySettingsSideEffects(settings: IslandSettings): void {
   windowManager.setPosition(settings.position);
   windowManager.setHoverToPeek(settings.hoverToPeek);
+  aiMonitor?.setMonitoringEnabled(settings.aiMonitorEnabled);
   if (!settings.autoHideFullscreen) {
     windowManager.setFullscreenHidden(false);
   }
@@ -422,8 +428,17 @@ async function bootstrap(): Promise<void> {
   lanShareService = new LanShareService();
   smartDropService = new SmartDropService();
   pluginLoader = new PluginLoaderService();
-  webhookServer = new LiveActivityWebhookServer(activityQueue);
+  aiMonitor = new AiMonitorService(currentLang);
+  webhookServer = new LiveActivityWebhookServer(activityQueue, aiMonitor);
   webhookServer.onMediaSync(handleBrowserMediaSync);
+  webhookServer.setBellHooks(
+    () => settingsStore.get().aiBellEnabled,
+    async (enabled: boolean) => {
+      const next = await settingsStore.update({ aiBellEnabled: enabled });
+      trayManager?.refresh();
+      return next.aiBellEnabled;
+    },
+  );
   windowManager = new IslandWindowManager(adapter);
 
   const [initialSettings] = await Promise.all([
@@ -438,7 +453,9 @@ async function bootstrap(): Promise<void> {
 
   windowManager.setPosition(initialSettings.position);
   windowManager.setHoverToPeek(initialSettings.hoverToPeek);
+  aiMonitor.setMonitoringEnabled(initialSettings.aiMonitorEnabled);
   activityQueue.start();
+  aiMonitor.start();
   clipboardHistory.start();
 
   runtime = {
@@ -470,6 +487,16 @@ async function bootstrap(): Promise<void> {
   lanShareService.subscribe((s) => sendToRenderer(IPC_CHANNELS.LAN_SHARE_UPDATE, s));
   pluginLoader.subscribe((p) => sendToRenderer(IPC_CHANNELS.PLUGINS_UPDATE, p));
   settingsStore.subscribe((s) => sendToRenderer(IPC_CHANNELS.SETTINGS_UPDATE_EVENT, s));
+  aiMonitor.subscribe((snap) => sendToRenderer(IPC_CHANNELS.AI_MONITOR_UPDATE, snap));
+  aiMonitor.onAlertTriggered((alert) => {
+    // Ensure island is visible so the user sees the flashing AI alert
+    if (windowManager.browserWindow && !windowManager.browserWindow.isDestroyed()) {
+      if (!windowManager.browserWindow.isVisible()) {
+        windowManager.browserWindow.showInactive();
+      }
+    }
+    sendToRenderer(IPC_CHANNELS.AI_ALERT_TRIGGERED, alert);
+  });
 
   lanShareService.onPhoneUpload((savedPath) => {
     const l = currentLang();
@@ -489,6 +516,7 @@ async function bootstrap(): Promise<void> {
     windowManager,
     settingsStore,
     activityQueue,
+    aiMonitor,
     webhookServer,
     sendToRenderer,
     isCaffeineActive,
@@ -499,6 +527,16 @@ async function bootstrap(): Promise<void> {
       const next = await settingsStore.update({ language });
       applySettingsSideEffects(next);
       void weatherService.refresh(next.weatherCity, resolveLanguage(next.language, app.getLocale()));
+    },
+    toggleAiBell: async () => {
+      const cur = settingsStore.get().aiBellEnabled;
+      const next = await settingsStore.update({ aiBellEnabled: !cur });
+      applySettingsSideEffects(next);
+    },
+    toggleAiMonitor: async () => {
+      const cur = settingsStore.get().aiMonitorEnabled;
+      const next = await settingsStore.update({ aiMonitorEnabled: !cur });
+      applySettingsSideEffects(next);
     },
   });
 
@@ -514,6 +552,7 @@ async function bootstrap(): Promise<void> {
     windowManager,
     settingsStore,
     activityQueue,
+    aiMonitor,
     fileShelf,
     clipboardHistory,
     notebookService,
@@ -566,6 +605,7 @@ async function bootstrap(): Promise<void> {
         plugins: pluginLoader.list(),
         lanShare: lanShareService.get(),
         settings: settingsStore.get(),
+        aiMonitor: aiMonitor.getSnapshot(),
         caffeineActive: isCaffeineActive(),
         webhookPort: webhookServer.port,
         autoLaunch: getAutoLaunchEnabled(),
@@ -642,6 +682,7 @@ function cleanupSync(): void {
     powerSaveBlocker.stop(caffeineBlockerId);
   }
   activityQueue?.stop();
+  aiMonitor?.stop();
   clipboardHistory?.stop();
   void lanShareService?.stop();
   void webhookServer?.stop();

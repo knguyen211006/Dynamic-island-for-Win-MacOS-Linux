@@ -7,9 +7,9 @@ import { buildRoundedRectShape } from '../shared/windowShape';
 import type { PlatformAdapter } from './platform';
 
 const INITIAL_PILL_BOUNDS: IslandRect = {
-  x: Math.round((OVERLAY_WIDTH - 262) / 2),
+  x: Math.round((OVERLAY_WIDTH - 280) / 2),
   y: 6,
-  width: 262,
+  width: 280,
   height: 36,
   radius: 18,
 };

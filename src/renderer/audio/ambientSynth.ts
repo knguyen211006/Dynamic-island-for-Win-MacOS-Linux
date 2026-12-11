@@ -8,6 +8,7 @@ interface ChannelNodes {
 class AmbientSoundEngine {
   private ctx: AudioContext | null = null;
   private channels = new Map<AmbientChannel, ChannelNodes>();
+  private activeBellNodes: Array<{ osc: OscillatorNode; gain: GainNode }> = [];
   private levels: Record<AmbientChannel, number> = {
     rain: 0,
     fire: 0,
@@ -129,6 +130,80 @@ class AmbientSoundEngine {
 
   public stopAll(): void {
     (['rain', 'fire', 'brown', 'cafe'] as AmbientChannel[]).forEach((ch) => this.setLevel(ch, 0));
+    this.stopTingTing();
+  }
+
+  public stopTingTing(): void {
+    const nodes = this.activeBellNodes.splice(0, this.activeBellNodes.length);
+    for (const node of nodes) {
+      try {
+        if (this.ctx) {
+          node.gain.gain.cancelScheduledValues(this.ctx.currentTime);
+          node.gain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.012);
+        }
+        node.osc.stop((this.ctx?.currentTime ?? 0) + 0.04);
+      } catch {
+        // Ignore already stopped oscillators
+      }
+    }
+  }
+
+  /**
+   * Crisp crystalline double-bell "Ting! Ting!" notification sound for AI requests.
+   */
+  public playTingTing(): void {
+    try {
+      this.stopTingTing();
+      const ctx = this.ensureContext();
+      const now = ctx.currentTime;
+
+      const strikes: Array<{ offset: number; fundamental: number; decay: number; peak: number }> = [
+        { offset: 0.0, fundamental: 1046.5, decay: 0.58, peak: 0.14 }, // C6 "Ting!"
+        { offset: 0.19, fundamental: 1396.91, decay: 0.82, peak: 0.16 }, // F6 "Ting!"
+      ];
+
+      for (const strike of strikes) {
+        const start = now + strike.offset;
+        const partials: Array<{ mult: number; vol: number; type: OscillatorType; decayMult: number }> = [
+          { mult: 1, vol: 1.0, type: 'sine', decayMult: 1.0 },
+          { mult: 2, vol: 0.36, type: 'triangle', decayMult: 0.55 },
+          { mult: 3.01, vol: 0.14, type: 'sine', decayMult: 0.32 },
+        ];
+
+        for (const p of partials) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = p.type;
+          osc.frequency.setValueAtTime(strike.fundamental * p.mult, start);
+
+          const peak = strike.peak * p.vol;
+          const dur = strike.decay * p.decayMult;
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.linearRampToValueAtTime(peak, start + 0.007);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + dur + 0.03);
+
+          const entry = { osc, gain };
+          this.activeBellNodes.push(entry);
+          osc.onended = () => {
+            const idx = this.activeBellNodes.indexOf(entry);
+            if (idx >= 0) this.activeBellNodes.splice(idx, 1);
+            try {
+              osc.disconnect();
+              gain.disconnect();
+            } catch {
+              // Ignore disconnect errors
+            }
+          };
+        }
+      }
+    } catch {
+      // Ignore audio errors
+    }
   }
 
   public playClickTone(enabled: boolean): void {

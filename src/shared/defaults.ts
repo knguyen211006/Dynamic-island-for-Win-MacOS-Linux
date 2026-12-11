@@ -1,7 +1,7 @@
 import type { IslandSettings, LifeDataState } from './types';
 
-export const OVERLAY_WIDTH = 820;
-export const OVERLAY_HEIGHT = 510;
+export const OVERLAY_WIDTH = 860;
+export const OVERLAY_HEIGHT = 520;
 
 export const DEFAULT_SETTINGS: IslandSettings = {
   language: 'vi',
@@ -17,6 +17,9 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   weatherCity: 'Ho Chi Minh City',
   calendarIcsUrl: '',
   toggleShortcut: 'CommandOrControl+Shift+Space',
+  aiMonitorEnabled: true,
+  aiBellEnabled: true,
+  aiFlashEnabled: true,
 };
 
 export const DEFAULT_LIFE_DATA: LifeDataState = {

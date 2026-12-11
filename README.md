@@ -98,32 +98,37 @@ Sau đó mở lại **Axiom Island** như bình thường.
 - Hiển thị ảnh bìa HD, phổ sóng âm trực quan, thanh tiến độ và lời bài hát đồng bộ qua **LRCLIB** (khớp chuẩn cho Spotify / Apple Music / bản thu âm).
 - **Đồng bộ lời chuẩn 100% cho MV YouTube (Tiện ích Chrome/Edge đi kèm)**: Cài thư mục [`extensions/axiom-youtube-sync`](extensions/axiom-youtube-sync) vào `chrome://extensions` (bật **Developer mode → Load unpacked**) để lấy trực tiếp phụ đề gốc từng mili-giây & ảnh bìa HD từ chính video YouTube bạn đang xem — không bị lệch intro MV.
 
-### 2. Ghi chú & Ghi âm (Notes)
+### 2. Giám sát AI đang chạy & Chuông thông báo (AI Monitor)
+- **Tự động phát hiện AI đang hoạt động** đa nền tảng (Windows / macOS / Linux): Antigravity, Claude Code, Codex, ChatGPT, GitHub Copilot, Cursor, Windsurf, Gemini CLI, Aider, OpenCode, Ollama (tự đọc model đang chạy qua `/api/ps`), LM Studio, llama.cpp, vLLM, ComfyUI...
+- **Thông báo Ting-Ting & sáng nhấp nháy**: Khi có request gửi tới cổng `POST /ai` (hỗ trợ cả hook của Claude Code, Codex & `POST /activity`), thanh Dynamic Island phát âm chuông đôi **Ting-Ting**, sáng viền/hào quang nhấp nháy theo trạng thái và hiện thẻ thông báo ngay trên đỉnh màn hình.
+- **Nút tắt/bật chuông 1 chạm**: Tắt hoặc bật lại chuông thông báo ngay trên thanh thông báo đang nhấp nháy, thanh tiêu đề Island, tab **AI**, Cài đặt, Khay hệ thống hoặc bảng lệnh (`>chuong` / `>bell`).
+
+### 3. Ghi chú & Ghi âm (Notes)
 - Ghi chú nhanh dạng sổ tay có tìm kiếm, ghim và lưu cục bộ.
 - Ghi âm giọng nói (**Voice Memos**) và phát lại ngay trong island.
 
-### 3. Tiện ích Đời sống (Life Hub — 17 công cụ)
+### 4. Tiện ích Đời sống (Life Hub — 17 công cụ)
 - **Tài chính & QR**: Tạo mã **VietQR** chuẩn EMVCo (hỗ trợ nhập tiền nhanh kiểu `45k`, `1tr5`), **Thu Chi 3s**, **Chia Bill**, quản lý **Gói gia hạn**, **Tính Sale chồng tầng & so sánh đơn giá**.
 - **Dịch • Âm lịch • Thói quen**: **Dịch nhanh**, **Âm lịch Việt Nam** (UTC+7), theo dõi **Habit Streak**, **Đồng hồ thế giới**.
 - **Báo thức • Wi-Fi • Chữ**: **Báo thức tự nhiên** (`15p`, `30s`, `1h30p`, `21:30`, `7h15`), **Nhiều bộ đếm giờ song song**, **Tạo QR Wi-Fi**, **Xóa tham số tracking URL**, **Công cụ xử lý văn bản**.
 - **Thư giãn • Ăn gì • Nhà**: **Vòng quay quyết định**, **Hít thở 4-7-8**, **Đèn Softbox gọi video**, **Bộ đếm (Tallies)**, **Ghim ảnh nhanh**, kích hoạt nhanh **Webhook Smart Home**.
 
-### 4. Hệ thống (System)
+### 5. Hệ thống (System)
 - Theo dõi trực tiếp CPU, RAM, tốc độ mạng Upload/Download, pin, thời tiết và thiết bị Bluetooth mới kết nối.
 - Thanh trượt điều chỉnh âm lượng, độ sáng màn hình, bật/tắt micro, chuyển nhanh đầu ra âm thanh và chế độ **Giữ sáng màn hình (Caffeine)**.
 
-### 5. Tập trung (Focus)
+### 6. Tập trung (Focus)
 - Bộ đếm giờ Tập trung / Pomodoro.
 - Bàn trộn âm thanh nền ngoại tuyến (Web Audio synth: mưa, lửa trại, sóng biển, tiếng ồn hồng...).
 - Đồng bộ lịch họp từ tệp/URL `.ics`.
 - **Chế độ Zen (Thư giãn nhanh)**: Bật giữ sáng màn hình, bật Không làm phiền, tạm dừng nhạc đang phát và mở tiếng mưa nhẹ (không tự kích hoạt đồng hồ Focus và không tắt loa tổng).
 
-### 6. Khay Tệp Thông Minh (Smart Shelf)
+### 7. Khay Tệp Thông Minh (Smart Shelf)
 - Kéo thả tệp trực tiếp vào thanh island để giữ tạm hoặc thao tác nhanh.
 - Chuyển ảnh sang WebP & xóa EXIF, nén nhanh ZIP ra Desktop, trích xuất chữ từ ảnh (OCR).
 - **Truyền LAN (LAN Drop)**: Quét mã QR trên điện thoại để gửi/nhận tệp 2 chiều qua cùng mạng Wi-Fi cục bộ.
 
-### 7. Công cụ (Tools) & Bảng lệnh (`Ctrl/Cmd + K`)
+### 8. Công cụ (Tools) & Bảng lệnh (`Ctrl/Cmd + K`)
 - **Clipboard History**: Xem lại, ghim và sao chép nhanh lịch sử bộ nhớ tạm.
 - **Webcam Mirror**: Soi nhanh camera trước cuộc họp (kèm đèn trợ sáng).
 - **Dev Ports & Docker**: Liệt kê các cổng đang mở và container Docker đang chạy.
@@ -198,17 +203,21 @@ pnpm dist:linux:tar # Đóng gói nhanh Linux (.tar.gz x64)
 Ứng dụng mở sẵn một HTTP server nội bộ tại `http://127.0.0.1:47821` (tự chuyển cổng phụ nếu cổng mặc định đang bận) để nhận thông báo trực tiếp từ terminal, CI/CD hoặc script cá nhân:
 
 - `GET /health` — Kiểm tra trạng thái server và cổng đang chạy
+- `GET /ai` — Lấy danh sách AI đang chạy, lịch sử thông báo và trạng thái chuông
+- `POST /ai` — Gửi request/thông báo từ AI (hỗ trợ JSON tự do, Claude Code hook & Codex hook) → reo chuông **Ting-Ting** + nhấp nháy Dynamic Island
+- `POST /ai/bell` — Bật/tắt chuông thông báo (`{"enabled": false}` hoặc `{"muted": true}`)
+- `DELETE /ai/alert` — Đóng thông báo AI đang nhấp nháy
 - `GET /activities` — Lấy danh sách Live Activity đang hiển thị
 - `POST /activity` — Đẩy một Live Activity mới lên island
 - `POST /media-sync` — Đồng bộ mốc thời gian, ảnh bìa HD & phụ đề gốc trực tiếp từ tiện ích Chrome/Edge YouTube
 - `DELETE /activity/:id` — Đóng một Live Activity theo `id`
 
-Ví dụ gửi thông báo bằng `curl`:
+Ví dụ gửi request AI để báo **Ting-Ting** + nhấp nháy Dynamic Island:
 
 ```bash
-curl -X POST http://127.0.0.1:47821/activity \
+curl -X POST http://127.0.0.1:47821/ai \
   -H "Content-Type: application/json" \
-  -d '{"title":"Deploy thành công","subtitle":"v1.1.0 đã sẵn sàng","progress":100,"severity":"success","ttlMs":7000}'
+  -d '{"agent":"Claude Code","status":"waiting","title":"AI cần xác nhận","message":"Đã xử lý xong — bấm để kiểm tra"}'
 ```
 
 ---
@@ -226,7 +235,7 @@ curl -X POST http://127.0.0.1:47821/activity \
 │   │   └── services/    # Weather, Lyrics, Calendar, LAN Drop, Notes, Webhook...
 │   ├── preload/         # Cầu nối contextBridge an toàn giữa Main & Renderer
 │   ├── renderer/        # Giao diện React 19, i18n, RK4 Spring, Web Audio synth
-│   │   ├── components/  # 7 tab chính, Command Palette và 4 nhóm Life Hub
+│   │   ├── components/  # 8 tab chính (gồm AI Monitor), Command Palette và 4 nhóm Life Hub
 │   │   └── utils/       # Command Engine, formatters, xử lý ảnh WebP
 │   └── shared/          # Kiểu dữ liệu, hằng số, i18n, thuật toán bo góc & tiện ích
 ├── LICENSE              # Giấy phép mã nguồn mở MIT

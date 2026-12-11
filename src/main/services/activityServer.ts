@@ -1,17 +1,25 @@
 import http from 'node:http';
-import type { ActivityPayloadInput, BrowserMediaSyncPayload } from '../../shared/types';
+import type {
+  ActivityPayloadInput,
+  AiWebhookPayloadInput,
+  BrowserMediaSyncPayload,
+} from '../../shared/types';
 import type { ActivityQueueService } from './activityQueue';
+import type { AiMonitorService } from './aiMonitorService';
 
-const MAX_BODY_BYTES = 16 * 1024;
+const MAX_BODY_BYTES = 32 * 1024;
 const MAX_MEDIA_SYNC_BYTES = 512 * 1024;
 
 export class LiveActivityWebhookServer {
   private server: http.Server | null = null;
   private activePort: number;
   private mediaSyncHandler: ((payload: BrowserMediaSyncPayload) => void) | null = null;
+  private bellToggleHandler: ((enabled: boolean) => Promise<boolean> | boolean) | null = null;
+  private getBellEnabled: () => boolean = () => true;
 
   constructor(
     private readonly queue: ActivityQueueService,
+    private readonly aiMonitor?: AiMonitorService,
     private readonly preferredPort = 47821,
   ) {
     this.activePort = preferredPort;
@@ -19,6 +27,14 @@ export class LiveActivityWebhookServer {
 
   public onMediaSync(handler: (payload: BrowserMediaSyncPayload) => void): void {
     this.mediaSyncHandler = handler;
+  }
+
+  public setBellHooks(
+    getEnabled: () => boolean,
+    onToggle: (enabled: boolean) => Promise<boolean> | boolean,
+  ): void {
+    this.getBellEnabled = getEnabled;
+    this.bellToggleHandler = onToggle;
   }
 
   public get port(): number {
@@ -125,6 +141,99 @@ export class LiveActivityWebhookServer {
       return;
     }
 
+    if (req.method === 'GET' && (url.pathname === '/ai' || url.pathname === '/ai/status')) {
+      res.statusCode = 200;
+      res.end(
+        JSON.stringify({
+          ok: true,
+          bellEnabled: this.getBellEnabled(),
+          ...(this.aiMonitor ? this.aiMonitor.getSnapshot() : { agents: [], alerts: [] }),
+        }),
+      );
+      return;
+    }
+
+    if (req.method === 'DELETE' && url.pathname === '/ai/alert') {
+      const dismissed = this.aiMonitor?.dismissActiveAlert() ?? false;
+      res.statusCode = 200;
+      res.end(JSON.stringify({ ok: true, dismissed }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/ai/bell') {
+      try {
+        const body = await this.readJsonBody(req);
+        const nextEnabled =
+          typeof body.enabled === 'boolean'
+            ? body.enabled
+            : typeof body.muted === 'boolean'
+              ? !body.muted
+              : !this.getBellEnabled();
+        const applied = this.bellToggleHandler ? await this.bellToggleHandler(nextEnabled) : nextEnabled;
+        res.statusCode = 200;
+        res.end(JSON.stringify({ ok: true, bellEnabled: applied }));
+      } catch (err) {
+        res.statusCode = 400;
+        res.end(
+          JSON.stringify({
+            ok: false,
+            error: err instanceof Error ? err.message : 'Invalid JSON payload',
+          }),
+        );
+      }
+      return;
+    }
+
+    if (
+      req.method === 'POST' &&
+      (url.pathname === '/ai' ||
+        url.pathname === '/ai/event' ||
+        url.pathname === '/ai/notify' ||
+        url.pathname === '/ai/request' ||
+        url.pathname === '/ai-event')
+    ) {
+      try {
+        const body = await this.readJsonBody(req);
+        if (!this.aiMonitor) {
+          res.statusCode = 503;
+          res.end(JSON.stringify({ ok: false, error: 'AI Monitor unavailable' }));
+          return;
+        }
+        const { agent, alert } = this.aiMonitor.ingestWebhookRequest(
+          body as unknown as AiWebhookPayloadInput,
+        );
+        // Mirror into Live Activity queue so Webhook tab & compact pill also reflect it
+        this.queue.push({
+          id: `ai-${agent.id}`,
+          title: alert.title,
+          subtitle: alert.message,
+          source: agent.name,
+          severity: alert.severity,
+          progress: alert.progress,
+          priority: alert.status === 'waiting' || alert.status === 'error' ? 98 : 92,
+          ttlMs: Math.max(5000, (alert.expiresAt ?? Date.now() + 9000) - Date.now()),
+        });
+        res.statusCode = 201;
+        res.end(
+          JSON.stringify({
+            ok: true,
+            bellEnabled: this.getBellEnabled(),
+            agent,
+            alert,
+          }),
+        );
+      } catch (err) {
+        res.statusCode = 400;
+        res.end(
+          JSON.stringify({
+            ok: false,
+            error: err instanceof Error ? err.message : 'Invalid JSON payload',
+          }),
+        );
+      }
+      return;
+    }
+
     if (req.method === 'POST' && url.pathname === '/activity') {
       try {
         const body = await this.readJsonBody(req);
@@ -134,8 +243,16 @@ export class LiveActivityWebhookServer {
           return;
         }
         const activity = this.queue.push(body as unknown as ActivityPayloadInput);
+        const alert = this.aiMonitor?.ingestActivityWebhook(activity, body) ?? null;
         res.statusCode = 201;
-        res.end(JSON.stringify({ ok: true, activity }));
+        res.end(
+          JSON.stringify({
+            ok: true,
+            bellEnabled: this.getBellEnabled(),
+            activity,
+            alert,
+          }),
+        );
       } catch (err) {
         res.statusCode = 400;
         res.end(

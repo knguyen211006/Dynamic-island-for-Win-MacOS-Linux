@@ -89,6 +89,9 @@ export class SettingsStore {
       calendarIcsUrl: String(raw.calendarIcsUrl ?? '').trim().slice(0, 600),
       toggleShortcut:
         String(raw.toggleShortcut || DEFAULT_SETTINGS.toggleShortcut).trim().slice(0, 60),
+      aiMonitorEnabled: raw.aiMonitorEnabled !== false,
+      aiBellEnabled: raw.aiBellEnabled !== false,
+      aiFlashEnabled: raw.aiFlashEnabled !== false,
     };
   }
 

@@ -2,6 +2,8 @@ import type { IslandBridgeApi } from '../preload';
 import { DEFAULT_LIFE_DATA, DEFAULT_SETTINGS } from '../shared/defaults';
 import type {
   ActivityPayloadInput,
+  AiAlertEvent,
+  AiMonitorSnapshot,
   CalendarMeeting,
   ClipboardItem,
   DisplayDescriptor,
@@ -37,6 +39,14 @@ function createFallbackBridge(): IslandBridgeApi {
   let voiceMemos: VoiceMemoEntry[] = [];
   let meetings: CalendarMeeting[] = [];
   let activities: LiveActivity[] = [];
+  let aiMonitor: AiMonitorSnapshot = {
+    monitoringEnabled: true,
+    agents: [],
+    alerts: [],
+    activeAlert: null,
+    totalRequests: 0,
+    lastScanAt: Date.now(),
+  };
   let shelf: ShelfFileItem[] = [];
   let clipboardItems: ClipboardItem[] = [];
   const displays: DisplayDescriptor[] = [
@@ -100,6 +110,7 @@ function createFallbackBridge(): IslandBridgeApi {
       plugins: [],
       lanShare: null,
       settings,
+      aiMonitor,
       caffeineActive: caffeine,
       webhookPort: 47821,
       autoLaunch,
@@ -234,6 +245,74 @@ function createFallbackBridge(): IslandBridgeApi {
     },
     exportSettingsJson: async () => true,
     importSettingsJson: async () => true,
+    refreshAiMonitor: async () => aiMonitor,
+    triggerTestAiRequest: async () => {
+      const now = Date.now();
+      const alert: AiAlertEvent = {
+        id: crypto.randomUUID(),
+        agentId: 'webhook-preview',
+        agentName: 'Axiom AI Monitor',
+        title: 'Ting-Ting! Incoming AI Request',
+        message: 'Preview AI request alert',
+        status: 'waiting',
+        severity: 'warning',
+        source: 'webhook',
+        progress: 100,
+        sound: true,
+        flash: true,
+        createdAt: now,
+        expiresAt: now + 10_000,
+        read: false,
+      };
+      const agent = {
+        id: 'webhook-preview',
+        name: 'Axiom AI Monitor',
+        category: 'webhook' as const,
+        status: 'waiting' as const,
+        source: 'webhook' as const,
+        requestCount: 1,
+        startedAt: now,
+        updatedAt: now,
+      };
+      aiMonitor = {
+        ...aiMonitor,
+        agents: [agent],
+        alerts: [alert, ...aiMonitor.alerts],
+        activeAlert: alert,
+        totalRequests: aiMonitor.totalRequests + 1,
+      };
+      return { agent, alert };
+    },
+    dismissAiAlert: async (id) => {
+      aiMonitor = {
+        ...aiMonitor,
+        alerts: aiMonitor.alerts.filter((a) => a.id !== id),
+        activeAlert: aiMonitor.activeAlert?.id === id ? null : aiMonitor.activeAlert,
+      };
+      return aiMonitor;
+    },
+    dismissActiveAiAlert: async () => {
+      aiMonitor = { ...aiMonitor, activeAlert: null };
+      return true;
+    },
+    clearAiAlerts: async () => {
+      aiMonitor = { ...aiMonitor, alerts: [], activeAlert: null };
+      return aiMonitor;
+    },
+    markAllAiAlertsRead: async () => {
+      aiMonitor = {
+        ...aiMonitor,
+        alerts: aiMonitor.alerts.map((a) => ({ ...a, read: true })),
+      };
+      return aiMonitor;
+    },
+    removeAiAgent: async (id) => {
+      aiMonitor = {
+        ...aiMonitor,
+        agents: aiMonitor.agents.filter((a) => a.id !== id),
+      };
+      return aiMonitor;
+    },
     pushActivity: async (input: ActivityPayloadInput) => {
       const next: LiveActivity = {
         id: input.id || crypto.randomUUID(),
@@ -277,6 +356,8 @@ function createFallbackBridge(): IslandBridgeApi {
     onLanShare: () => () => undefined,
     onPlugins: () => () => undefined,
     onSettings: () => () => undefined,
+    onAiMonitor: () => () => undefined,
+    onAiAlertTriggered: () => () => undefined,
     onCaffeine: () => () => undefined,
     onDisplays: () => () => undefined,
     onToggleExpandShortcut: () => () => undefined,

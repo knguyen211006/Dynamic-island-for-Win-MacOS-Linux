@@ -4,6 +4,7 @@ export type IslandMode = 'idle' | 'compact' | 'expanded';
 
 export type ExpandedTab =
   | 'media'
+  | 'ai'
   | 'notes'
   | 'life'
   | 'system'
@@ -283,6 +284,79 @@ export interface IslandSettings {
   weatherCity: string;
   calendarIcsUrl: string;
   toggleShortcut: string;
+  aiMonitorEnabled: boolean;
+  aiBellEnabled: boolean;
+  aiFlashEnabled: boolean;
+}
+
+export type AiAgentStatus = 'running' | 'thinking' | 'waiting' | 'done' | 'error' | 'idle';
+
+export type AiAgentCategory = 'agent' | 'local-llm' | 'ide' | 'webhook';
+
+export interface AiAgentSession {
+  id: string;
+  name: string;
+  category: AiAgentCategory;
+  status: AiAgentStatus;
+  source: 'auto' | 'webhook';
+  pid?: number;
+  processCount?: number;
+  memoryMb?: number;
+  port?: number;
+  model?: string;
+  message?: string;
+  progress?: number;
+  requestCount: number;
+  startedAt: number;
+  updatedAt: number;
+}
+
+export interface AiAlertEvent {
+  id: string;
+  agentId: string;
+  agentName: string;
+  title: string;
+  message: string;
+  status: AiAgentStatus;
+  severity: ActivitySeverity;
+  source: 'auto' | 'webhook';
+  progress?: number;
+  sound: boolean;
+  flash: boolean;
+  createdAt: number;
+  expiresAt?: number;
+  read: boolean;
+}
+
+export interface AiMonitorSnapshot {
+  monitoringEnabled: boolean;
+  agents: AiAgentSession[];
+  alerts: AiAlertEvent[];
+  activeAlert: AiAlertEvent | null;
+  totalRequests: number;
+  lastScanAt: number;
+}
+
+export interface AiWebhookPayloadInput {
+  id?: string;
+  agent?: string;
+  name?: string;
+  title?: string;
+  message?: string;
+  subtitle?: string;
+  status?: string;
+  severity?: ActivitySeverity;
+  model?: string;
+  progress?: number;
+  sound?: boolean;
+  silent?: boolean;
+  flash?: boolean;
+  ttlMs?: number;
+  hook_event_name?: string;
+  tool_name?: string;
+  cwd?: string;
+  type?: string;
+  'last-assistant-message'?: string;
 }
 
 export type ActivitySeverity = 'info' | 'success' | 'warning' | 'accent';
@@ -357,6 +431,7 @@ export interface IslandStateSnapshot {
   plugins: PluginDefinition[];
   lanShare: LanShareSession | null;
   settings: IslandSettings;
+  aiMonitor: AiMonitorSnapshot;
   caffeineActive: boolean;
   webhookPort: number;
   autoLaunch: boolean;

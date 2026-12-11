@@ -1,5 +1,9 @@
 import {
+  Bell,
+  BellOff,
+  BellRing,
   BookOpen,
+  Bot,
   ChevronUp,
   Clock,
   Cpu,
@@ -13,6 +17,7 @@ import {
   Settings,
   Upload,
   Wrench,
+  X,
 } from 'lucide-react';
 import {
   useCallback,
@@ -30,6 +35,7 @@ import { resolveLanguage } from '../shared/i18n';
 import { solarToVietnameseLunar } from '../shared/lifeUtils';
 import type {
   AccentTheme,
+  AiMonitorSnapshot,
   AudioOutputDevice,
   BluetoothDeviceInfo,
   CalendarMeeting,
@@ -55,6 +61,7 @@ import type {
 } from '../shared/types';
 import { ambientSynth, type AmbientChannel } from './audio/ambientSynth';
 import { getIslandBridge } from './bridge';
+import { AiMonitorPanel } from './components/AiMonitorPanel';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { FocusPanel } from './components/FocusPanel';
 import { IslandPillView } from './components/IslandPillView';
@@ -76,9 +83,18 @@ import { formatClock, hexToRgbString } from './utils/formatters';
 import { processImageDataUrl } from './utils/imageProcessor';
 
 const GEOMETRY_BY_MODE: Record<IslandMode, IslandGeometryTarget> = {
-  idle: { width: 262, height: 36, radius: 18 },
-  compact: { width: 396, height: 42, radius: 21 },
-  expanded: { width: 676, height: 408, radius: 32 },
+  idle: { width: 280, height: 36, radius: 18 },
+  compact: { width: 404, height: 42, radius: 21 },
+  expanded: { width: 760, height: 424, radius: 32 },
+};
+
+const EMPTY_AI_MONITOR: AiMonitorSnapshot = {
+  monitoringEnabled: true,
+  agents: [],
+  alerts: [],
+  activeAlert: null,
+  totalRequests: 0,
+  lastScanAt: 0,
 };
 
 const THEME_ACCENT_HEX: Record<AccentTheme, { primary: string; fillTop: string }> = {
@@ -96,6 +112,7 @@ export function App() {
   const springRef = useRef<IslandGeometrySpring>(new IslandGeometrySpring(GEOMETRY_BY_MODE.idle));
   const rafRef = useRef<number>(0);
   const volumeHudTimerRef = useRef<number | null>(null);
+  const bellRepeatTimerRef = useRef<number | null>(null);
   const scaleRef = useRef<number>(1);
 
   const [expanded, setExpanded] = useState(false);
@@ -134,6 +151,7 @@ export function App() {
   const [notes, setNotes] = useState<NotebookEntry[]>([]);
   const [voiceMemos, setVoiceMemos] = useState<VoiceMemoEntry[]>([]);
   const [activities, setActivities] = useState<LiveActivity[]>([]);
+  const [aiMonitor, setAiMonitor] = useState<AiMonitorSnapshot>(EMPTY_AI_MONITOR);
   const [shelf, setShelf] = useState<ShelfFileItem[]>([]);
   const [clipboardItems, setClipboardItems] = useState<ClipboardItem[]>([]);
   const [displays, setDisplays] = useState<DisplayDescriptor[]>([]);
@@ -164,6 +182,10 @@ export function App() {
   const [timerRunning, setTimerRunning] = useState(false);
 
   scaleRef.current = settings.scale;
+  const settingsRef = useRef<IslandSettings>(settings);
+  settingsRef.current = settings;
+  const activeAiAlertIdRef = useRef<string | null>(null);
+  activeAiAlertIdRef.current = aiMonitor.activeAlert?.id ?? null;
 
   const lang = useMemo(
     () => resolveLanguage(settings.language, systemLocale),
@@ -180,6 +202,29 @@ export function App() {
     [activities, zenActive],
   );
   const topActivity = visibleActivities[0] ?? null;
+  const activeAiAlert = aiMonitor.activeAlert;
+  const runningAiCount = useMemo(
+    () =>
+      aiMonitor.agents.filter(
+        (a) => a.status === 'running' || a.status === 'thinking' || a.status === 'waiting',
+      ).length,
+    [aiMonitor.agents],
+  );
+  const unreadAiAlertsCount = useMemo(
+    () => aiMonitor.alerts.filter((a) => !a.read).length,
+    [aiMonitor.alerts],
+  );
+  const busyAiAgent = useMemo(
+    () =>
+      aiMonitor.agents.find(
+        (a) =>
+          (a.source === 'webhook' &&
+            (a.status === 'running' || a.status === 'thinking' || a.status === 'waiting')) ||
+          (a.category === 'local-llm' && Boolean(a.model) && a.status === 'running'),
+      ) ?? null,
+    [aiMonitor.agents],
+  );
+  const isAiFlashing = Boolean(activeAiAlert && activeAiAlert.flash && settings.aiFlashEnabled);
   const mediaActive = media.state === 'playing' && Boolean(media.title);
   const heavyNetwork =
     (telemetry?.netRxBytesPerSec ?? 0) >= 256_000 || (telemetry?.netTxBytesPerSec ?? 0) >= 256_000;
@@ -214,6 +259,7 @@ export function App() {
     if (expanded || dragOver || cmdOpen) return 'expanded';
     if (
       ringingAlarm !== null ||
+      activeAiAlert !== null ||
       breathingSecs > 0 ||
       softbox.active ||
       volumeHud !== null ||
@@ -221,6 +267,7 @@ export function App() {
       timerRunning ||
       nearestMultiTimer !== null ||
       topActivity !== null ||
+      busyAiAgent !== null ||
       upcomingMeeting !== null ||
       heavyNetwork
     ) {
@@ -232,6 +279,7 @@ export function App() {
     dragOver,
     cmdOpen,
     ringingAlarm,
+    activeAiAlert,
     breathingSecs,
     softbox.active,
     volumeHud,
@@ -239,6 +287,7 @@ export function App() {
     timerRunning,
     nearestMultiTimer,
     topActivity,
+    busyAiAgent,
     upcomingMeeting,
     heavyNetwork,
   ]);
@@ -255,7 +304,7 @@ export function App() {
       const h = spring.height.value * scale;
       const r = spring.radius.value * scale;
       const pad = moving ? 1.5 : 0;
-      const stageW = window.innerWidth || 820;
+      const stageW = window.innerWidth || 860;
       const x = Math.max(0, (stageW - w) / 2 - pad);
       const y = Math.max(0, 6 - pad);
       bridge.reportIslandBounds({
@@ -358,8 +407,12 @@ export function App() {
       kickSpring({ width: 440, height: 52, radius: 26 }, 80);
       return;
     }
+    if (activeAiAlert) {
+      kickSpring({ width: 492, height: 56, radius: 28 }, 118);
+      return;
+    }
     kickSpring(GEOMETRY_BY_MODE[effectiveMode], -22);
-  }, [effectiveMode, breathingPhase, softbox.active, ringingAlarm, kickSpring]);
+  }, [effectiveMode, breathingPhase, softbox.active, ringingAlarm, activeAiAlert, kickSpring]);
 
   useEffect(() => {
     window.setTimeout(reportBoundsNow, 60);
@@ -385,6 +438,7 @@ export function App() {
       setNotes(snapshot.notes);
       setVoiceMemos(snapshot.voiceMemos);
       setActivities(snapshot.activities);
+      if (snapshot.aiMonitor) setAiMonitor(snapshot.aiMonitor);
       setShelf(snapshot.shelf);
       setClipboardItems(snapshot.clipboard);
       setDisplays(snapshot.displays);
@@ -426,6 +480,34 @@ export function App() {
       bridge.onLanShare(setLanShare),
       bridge.onPlugins(setPlugins),
       bridge.onSettings(setSettings),
+      bridge.onAiMonitor(setAiMonitor),
+      bridge.onAiAlertTriggered((alert) => {
+        if (bellRepeatTimerRef.current) {
+          window.clearTimeout(bellRepeatTimerRef.current);
+          bellRepeatTimerRef.current = null;
+        }
+        if (alert.sound && settingsRef.current.aiBellEnabled) {
+          ambientSynth.playTingTing();
+          if (alert.status === 'waiting' || alert.status === 'error') {
+            bellRepeatTimerRef.current = window.setTimeout(() => {
+              bellRepeatTimerRef.current = null;
+              if (
+                settingsRef.current.aiBellEnabled &&
+                activeAiAlertIdRef.current === alert.id
+              ) {
+                ambientSynth.playTingTing();
+              }
+            }, 3400);
+          }
+        }
+        if (alert.flash && settingsRef.current.aiFlashEnabled) {
+          if (effectiveModeRef.current === 'expanded') {
+            kickSpring(GEOMETRY_BY_MODE.expanded, 75);
+          } else {
+            kickSpring({ width: 492, height: 56, radius: 28 }, 135);
+          }
+        }
+      }),
       bridge.onCaffeine(setCaffeineActive),
       bridge.onDisplays(setDisplays),
       bridge.onToggleExpandShortcut(() => setExpanded((prev) => !prev)),
@@ -445,6 +527,7 @@ export function App() {
         rafRef.current = 0;
       }
       if (volumeHudTimerRef.current) window.clearTimeout(volumeHudTimerRef.current);
+      if (bellRepeatTimerRef.current) window.clearTimeout(bellRepeatTimerRef.current);
     };
   }, [bridge, kickSpring, reportBoundsNow]);
 
@@ -744,6 +827,41 @@ export function App() {
     }
   };
 
+  const toggleAiBell = useCallback(async () => {
+    const nextEnabled = !settingsRef.current.aiBellEnabled;
+    if (!nextEnabled) {
+      ambientSynth.stopTingTing();
+      if (bellRepeatTimerRef.current) {
+        window.clearTimeout(bellRepeatTimerRef.current);
+        bellRepeatTimerRef.current = null;
+      }
+    } else {
+      ambientSynth.playTingTing();
+    }
+    await bridge.updateSettings({ aiBellEnabled: nextEnabled });
+  }, [bridge]);
+
+  const handleDismissAiAlert = useCallback(() => {
+    ambientSynth.stopTingTing();
+    if (bellRepeatTimerRef.current) {
+      window.clearTimeout(bellRepeatTimerRef.current);
+      bellRepeatTimerRef.current = null;
+    }
+    void bridge.dismissActiveAiAlert();
+  }, [bridge]);
+
+  const handleOpenAiMonitor = useCallback(() => {
+    playClick();
+    if (bellRepeatTimerRef.current) {
+      window.clearTimeout(bellRepeatTimerRef.current);
+      bellRepeatTimerRef.current = null;
+    }
+    setActiveTab('ai');
+    setExpanded(true);
+    void bridge.markAllAiAlertsRead();
+    void bridge.dismissActiveAiAlert();
+  }, [bridge, playClick]);
+
   const handleExecuteCommand = async (preview: CommandPreview) => {
     playClick();
     if (preview.copyValue) {
@@ -780,6 +898,11 @@ export function App() {
     else if (preview.actionId === 'ports') {
       setActiveTab('tools');
       setToolsSubTab('dev');
+    } else if (preview.actionId === 'ai') {
+      setActiveTab('ai');
+      void bridge.markAllAiAlertsRead();
+    } else if (preview.actionId === 'bell') {
+      void toggleAiBell();
     }
   };
 
@@ -964,7 +1087,7 @@ export function App() {
       >
       <div
         ref={islandRef}
-        className={`island-shell mode-${effectiveMode} ${dragOver ? 'is-drag-over' : ''} ${isSoftboxPill ? 'is-softbox-lit' : ''}`}
+        className={`island-shell mode-${effectiveMode} ${dragOver ? 'is-drag-over' : ''} ${isSoftboxPill ? 'is-softbox-lit' : ''} ${isAiFlashing ? `is-ai-flashing ai-flash-${activeAiAlert?.status ?? 'running'}` : ''}`}
         style={shellStyle}
         onMouseEnter={() => bridge.setPointerPassthrough(false)}
         onMouseLeave={() => {
@@ -977,11 +1100,16 @@ export function App() {
         onClick={() => {
           if (!expanded && !ringingAlarm && !breathingPhase && !isSoftboxPill) {
             playClick();
-            setExpanded(true);
+            if (activeAiAlert) {
+              handleOpenAiMonitor();
+            } else {
+              setExpanded(true);
+            }
           }
         }}
       >
         <div className="island-specular" aria-hidden="true" />
+        {isAiFlashing && <div className="island-flash-aura" aria-hidden="true" />}
 
         {effectiveMode !== 'expanded' ? (
           <IslandPillView
@@ -1026,6 +1154,11 @@ export function App() {
             heavyNetwork={heavyNetwork}
             timerRunning={timerRunning}
             timerRemaining={timerRemaining}
+            aiMonitor={aiMonitor}
+            busyAiAgent={busyAiAgent}
+            onToggleAiBell={() => void toggleAiBell()}
+            onDismissAiAlert={handleDismissAiAlert}
+            onOpenAiMonitor={handleOpenAiMonitor}
           />
         ) : (
           <div className="expanded-surface" onClick={(e) => e.stopPropagation()}>
@@ -1034,6 +1167,13 @@ export function App() {
                 {(
                   [
                     { id: 'media', label: t('Nhạc', 'Media'), icon: Music },
+                    {
+                      id: 'ai',
+                      label: 'AI',
+                      icon: Bot,
+                      count: unreadAiAlertsCount > 0 ? unreadAiAlertsCount : runningAiCount,
+                      dot: runningAiCount > 0 || Boolean(activeAiAlert),
+                    },
                     { id: 'notes', label: t('Ghi chú', 'Notes'), icon: BookOpen, count: notes.length },
                     { id: 'life', label: t('Đời sống', 'Life'), icon: Heart },
                     { id: 'system', label: t('Hệ thống', 'System'), icon: Cpu },
@@ -1052,6 +1192,9 @@ export function App() {
                       onClick={() => {
                         playClick();
                         setActiveTab(tab.id);
+                        if (tab.id === 'ai') {
+                          void bridge.markAllAiAlertsRead();
+                        }
                       }}
                     >
                       <Icon size={12} />
@@ -1064,6 +1207,25 @@ export function App() {
               </nav>
 
               <div className="header-actions">
+                <button
+                  type="button"
+                  data-header-bell-btn="1"
+                  className={`icon-chip ${!settings.aiBellEnabled ? 'is-bell-muted' : activeAiAlert ? 'is-bell-ringing' : ''}`}
+                  title={
+                    settings.aiBellEnabled
+                      ? t('Chuông thông báo AI: ĐANG BẬT (Nhấn để tắt chuông)', 'AI Notification Bell: ON (Click to mute)')
+                      : t('Chuông thông báo AI: ĐÃ TẮT (Nhấn để bật lại)', 'AI Notification Bell: MUTED (Click to unmute)')
+                  }
+                  onClick={() => void toggleAiBell()}
+                >
+                  {!settings.aiBellEnabled ? (
+                    <BellOff size={12} />
+                  ) : activeAiAlert ? (
+                    <BellRing size={12} className="bell-ring-shake" />
+                  ) : (
+                    <Bell size={12} />
+                  )}
+                </button>
                 <button
                   type="button"
                   data-zen-btn="1"
@@ -1139,7 +1301,68 @@ export function App() {
               </div>
             </header>
 
+            {activeAiAlert && (
+              <div className={`ai-expanded-toast status-${activeAiAlert.status}`}>
+                <span className={`ai-bell-orb small tone-${activeAiAlert.status}`}>
+                  {settings.aiBellEnabled ? (
+                    <BellRing size={12} className="bell-ring-shake" />
+                  ) : (
+                    <BellOff size={12} className="accent-rose" />
+                  )}
+                </span>
+                <div
+                  className="ai-expanded-toast-body"
+                  onClick={() => {
+                    setActiveTab('ai');
+                    void bridge.markAllAiAlertsRead();
+                    handleDismissAiAlert();
+                  }}
+                >
+                  <span className="ai-pill-agent-tag">{activeAiAlert.agentName}</span>
+                  <strong className="ai-toast-title">{activeAiAlert.title}</strong>
+                  <span className="ai-toast-msg">{activeAiAlert.message}</span>
+                </div>
+                <button
+                  type="button"
+                  className={`ai-bell-pill-btn ${settings.aiBellEnabled ? 'is-bell-on' : 'is-bell-muted'}`}
+                  onClick={() => void toggleAiBell()}
+                >
+                  {settings.aiBellEnabled ? <BellOff size={11} /> : <Bell size={11} />}
+                  <span>
+                    {settings.aiBellEnabled ? t('Tắt chuông', 'Mute') : t('Bật chuông', 'Unmute')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="icon-chip"
+                  title={t('Đóng thông báo', 'Dismiss')}
+                  onClick={handleDismissAiAlert}
+                >
+                  <X size={11} />
+                </button>
+              </div>
+            )}
+
             <main className="island-body">
+              {activeTab === 'ai' && (
+                <AiMonitorPanel
+                  bridge={bridge}
+                  aiMonitor={aiMonitor}
+                  settings={settings}
+                  webhookPort={webhookPort}
+                  onToggleBell={() => void toggleAiBell()}
+                  onToggleMonitor={() => {
+                    playClick();
+                    void bridge.updateSettings({ aiMonitorEnabled: !settings.aiMonitorEnabled });
+                  }}
+                  onToggleFlash={() => {
+                    playClick();
+                    void bridge.updateSettings({ aiFlashEnabled: !settings.aiFlashEnabled });
+                  }}
+                  onPlayClick={playClick}
+                />
+              )}
+
               {activeTab === 'media' && (
                 <MediaPanel
                   bridge={bridge}

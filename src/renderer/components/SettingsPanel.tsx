@@ -204,6 +204,27 @@ export function SettingsPanel({
         </button>
         <button
           type="button"
+          className={`toggle-chip ${settings.aiMonitorEnabled ? 'is-on' : ''}`}
+          onClick={() => patch({ aiMonitorEnabled: !settings.aiMonitorEnabled })}
+        >
+          {t('Giám sát AI', 'AI Monitor')}: {settings.aiMonitorEnabled ? onText : offText}
+        </button>
+        <button
+          type="button"
+          className={`toggle-chip ${settings.aiBellEnabled ? 'is-on' : ''}`}
+          onClick={() => patch({ aiBellEnabled: !settings.aiBellEnabled })}
+        >
+          {t('Chuông AI', 'AI Bell')}: {settings.aiBellEnabled ? onText : offText}
+        </button>
+        <button
+          type="button"
+          className={`toggle-chip ${settings.aiFlashEnabled ? 'is-on' : ''}`}
+          onClick={() => patch({ aiFlashEnabled: !settings.aiFlashEnabled })}
+        >
+          {t('Nháy sáng AI', 'AI Flash')}: {settings.aiFlashEnabled ? onText : offText}
+        </button>
+        <button
+          type="button"
           className={`toggle-chip ${autoLaunch ? 'is-on' : ''}`}
           onClick={onToggleAutoLaunch}
         >

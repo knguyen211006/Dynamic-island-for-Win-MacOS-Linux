@@ -2,6 +2,9 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC_CHANNELS } from '../shared/ipc';
 import type {
   ActivityPayloadInput,
+  AiAgentSession,
+  AiAlertEvent,
+  AiMonitorSnapshot,
   AudioOutputDevice,
   BluetoothDeviceInfo,
   CalendarMeeting,
@@ -117,6 +120,14 @@ export interface IslandBridgeApi {
   exportSettingsJson: () => Promise<boolean>;
   importSettingsJson: () => Promise<boolean>;
 
+  refreshAiMonitor: () => Promise<AiMonitorSnapshot>;
+  triggerTestAiRequest: () => Promise<{ agent: AiAgentSession; alert: AiAlertEvent }>;
+  dismissAiAlert: (id: string) => Promise<AiMonitorSnapshot>;
+  dismissActiveAiAlert: () => Promise<boolean>;
+  clearAiAlerts: () => Promise<AiMonitorSnapshot>;
+  markAllAiAlertsRead: () => Promise<AiMonitorSnapshot>;
+  removeAiAgent: (id: string) => Promise<AiMonitorSnapshot>;
+
   pushActivity: (input: ActivityPayloadInput) => Promise<LiveActivity>;
   dismissActivity: (id: string) => Promise<boolean>;
   selectDisplay: (displayId: number) => Promise<DisplayDescriptor[]>;
@@ -144,6 +155,8 @@ export interface IslandBridgeApi {
   onLanShare: (cb: (session: LanShareSession | null) => void) => () => void;
   onPlugins: (cb: (plugins: PluginDefinition[]) => void) => () => void;
   onSettings: (cb: (settings: IslandSettings) => void) => () => void;
+  onAiMonitor: (cb: (snapshot: AiMonitorSnapshot) => void) => () => void;
+  onAiAlertTriggered: (cb: (alert: AiAlertEvent) => void) => () => void;
   onCaffeine: (cb: (active: boolean) => void) => () => void;
   onDisplays: (cb: (displays: DisplayDescriptor[]) => void) => () => void;
   onToggleExpandShortcut: (cb: () => void) => () => void;
@@ -231,6 +244,14 @@ const api: IslandBridgeApi = {
   exportSettingsJson: () => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_EXPORT_JSON),
   importSettingsJson: () => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_IMPORT_JSON),
 
+  refreshAiMonitor: () => ipcRenderer.invoke(IPC_CHANNELS.AI_REFRESH),
+  triggerTestAiRequest: () => ipcRenderer.invoke(IPC_CHANNELS.AI_TEST_REQUEST),
+  dismissAiAlert: (id) => ipcRenderer.invoke(IPC_CHANNELS.AI_DISMISS_ALERT, id),
+  dismissActiveAiAlert: () => ipcRenderer.invoke(IPC_CHANNELS.AI_DISMISS_ACTIVE_ALERT),
+  clearAiAlerts: () => ipcRenderer.invoke(IPC_CHANNELS.AI_CLEAR_ALERTS),
+  markAllAiAlertsRead: () => ipcRenderer.invoke(IPC_CHANNELS.AI_MARK_ALL_READ),
+  removeAiAgent: (id) => ipcRenderer.invoke(IPC_CHANNELS.AI_REMOVE_AGENT, id),
+
   pushActivity: (input) => ipcRenderer.invoke(IPC_CHANNELS.ACTIVITY_PUSH, input),
   dismissActivity: (id) => ipcRenderer.invoke(IPC_CHANNELS.ACTIVITY_DISMISS, id),
   selectDisplay: (displayId) => ipcRenderer.invoke(IPC_CHANNELS.SELECT_DISPLAY, displayId),
@@ -261,6 +282,8 @@ const api: IslandBridgeApi = {
   onLanShare: (cb) => subscribe(IPC_CHANNELS.LAN_SHARE_UPDATE, cb),
   onPlugins: (cb) => subscribe(IPC_CHANNELS.PLUGINS_UPDATE, cb),
   onSettings: (cb) => subscribe(IPC_CHANNELS.SETTINGS_UPDATE_EVENT, cb),
+  onAiMonitor: (cb) => subscribe(IPC_CHANNELS.AI_MONITOR_UPDATE, cb),
+  onAiAlertTriggered: (cb) => subscribe(IPC_CHANNELS.AI_ALERT_TRIGGERED, cb),
   onCaffeine: (cb) => subscribe(IPC_CHANNELS.CAFFEINE_UPDATE, cb),
   onDisplays: (cb) => subscribe(IPC_CHANNELS.DISPLAYS_UPDATE, cb),
   onToggleExpandShortcut: (cb) => subscribe(IPC_CHANNELS.TOGGLE_EXPAND_SHORTCUT, () => cb()),

@@ -21,6 +21,7 @@ import type {
 } from '../shared/types';
 import type { PlatformAdapter, VolumeState } from './platform';
 import type { ActivityQueueService } from './services/activityQueue';
+import type { AiMonitorService } from './services/aiMonitorService';
 import type { CalendarService } from './services/calendarService';
 import type { ClipboardHistoryService } from './services/clipboardHistory';
 import type { DevToolsService } from './services/devToolsService';
@@ -51,6 +52,7 @@ export interface IpcHandlerContext {
   windowManager: IslandWindowManager;
   settingsStore: SettingsStore;
   activityQueue: ActivityQueueService;
+  aiMonitor: AiMonitorService;
   fileShelf: FileShelfService;
   clipboardHistory: ClipboardHistoryService;
   notebookService: NotebookService;
@@ -82,6 +84,7 @@ export function registerIpcHandlers(ctx: IpcHandlerContext): void {
     windowManager,
     settingsStore,
     activityQueue,
+    aiMonitor,
     fileShelf,
     clipboardHistory,
     notebookService,
@@ -612,6 +615,19 @@ export function registerIpcHandlers(ctx: IpcHandlerContext): void {
       }
     });
   });
+
+  // --- AI Monitor & Alert Bell ---
+  ipcMain.handle(IPC_CHANNELS.AI_REFRESH, () => aiMonitor.scanNow());
+  ipcMain.handle(IPC_CHANNELS.AI_TEST_REQUEST, () => aiMonitor.triggerTestRequest());
+  ipcMain.handle(IPC_CHANNELS.AI_DISMISS_ALERT, (_evt, id: string) =>
+    aiMonitor.dismissAlert(String(id)),
+  );
+  ipcMain.handle(IPC_CHANNELS.AI_DISMISS_ACTIVE_ALERT, () => aiMonitor.dismissActiveAlert());
+  ipcMain.handle(IPC_CHANNELS.AI_CLEAR_ALERTS, () => aiMonitor.clearAlerts());
+  ipcMain.handle(IPC_CHANNELS.AI_MARK_ALL_READ, () => aiMonitor.markAllRead());
+  ipcMain.handle(IPC_CHANNELS.AI_REMOVE_AGENT, (_evt, id: string) =>
+    aiMonitor.removeWebhookAgent(String(id)),
+  );
 
   // --- Activities, Displays & Window Shape / Pointer ---
   ipcMain.handle(IPC_CHANNELS.ACTIVITY_PUSH, (_evt, input: ActivityPayloadInput) =>

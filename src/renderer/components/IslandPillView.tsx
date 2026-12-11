@@ -3,6 +3,10 @@ import {
   ArrowDown,
   Battery,
   BatteryCharging,
+  Bell,
+  BellOff,
+  BellRing,
+  Bot,
   Calendar,
   Clock,
   CloudRain,
@@ -15,6 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AiAgentSession,
+  AiMonitorSnapshot,
   IslandMode,
   IslandSettings,
   LiveActivity,
@@ -59,6 +65,11 @@ interface IslandPillViewProps {
   heavyNetwork: boolean;
   timerRunning: boolean;
   timerRemaining: number;
+  aiMonitor: AiMonitorSnapshot;
+  busyAiAgent: AiAgentSession | null;
+  onToggleAiBell: () => void;
+  onDismissAiAlert: () => void;
+  onOpenAiMonitor: () => void;
 }
 
 export function IslandPillView({
@@ -92,8 +103,18 @@ export function IslandPillView({
   heavyNetwork,
   timerRunning,
   timerRemaining,
+  aiMonitor,
+  busyAiAgent,
+  onToggleAiBell,
+  onDismissAiAlert,
+  onOpenAiMonitor,
 }: IslandPillViewProps) {
   const { lang, t } = useI18n();
+  const runningAiCount = aiMonitor.agents.filter(
+    (a) => a.status === 'running' || a.status === 'thinking' || a.status === 'waiting',
+  ).length;
+  const activeAiAlert = aiMonitor.activeAlert;
+  const aiBellEnabled = settings.aiBellEnabled;
 
   if (mode === 'idle') {
     return (
@@ -113,6 +134,20 @@ export function IslandPillView({
           )}
           {zenActive && <span className="zen-micro-badge">ZEN</span>}
           {!zenActive && caffeineActive && <Coffee size={11} className="accent-amber" />}
+          {settings.aiMonitorEnabled && runningAiCount > 0 && (
+            <span
+              className="ai-micro-badge"
+              title={t(`${runningAiCount} AI đang chạy`, `${runningAiCount} AI running`)}
+            >
+              <Bot size={10} />
+              {runningAiCount}
+            </span>
+          )}
+          {!aiBellEnabled && (
+            <span title={t('Chuông thông báo AI đang tắt', 'AI bell muted')}>
+              <BellOff size={10} className="accent-rose" />
+            </span>
+          )}
           {telemetry?.micMuted === true && <MicOff size={11} className="accent-rose" />}
         </div>
         <div className="pill-cluster muted-cluster">
@@ -144,6 +179,62 @@ export function IslandPillView({
           <button type="button" className="mini-btn danger" onClick={() => onDismissAlarm(ringingAlarm)}>
             {t('Tắt', 'Dismiss')}
           </button>
+        </div>
+      ) : activeAiAlert ? (
+        <div
+          className="ai-alert-pill-row"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenAiMonitor();
+          }}
+        >
+          <span
+            className={`ai-bell-orb tone-${activeAiAlert.status}`}
+            title={
+              aiBellEnabled
+                ? t('Chuông thông báo đang reo', 'Notification bell active')
+                : t('Chuông thông báo đang tắt', 'Notification bell muted')
+            }
+          >
+            {aiBellEnabled ? (
+              <BellRing size={14} className="bell-ring-shake" />
+            ) : (
+              <BellOff size={13} className="accent-rose" />
+            )}
+          </span>
+          <div className="ai-alert-pill-text">
+            <div className="ai-alert-pill-top">
+              <span className="ai-pill-agent-tag">{activeAiAlert.agentName}</span>
+              <strong className="compact-title">{activeAiAlert.title}</strong>
+            </div>
+            <span className="ai-alert-pill-sub" title={activeAiAlert.message}>
+              {activeAiAlert.message}
+            </span>
+          </div>
+          <div className="ai-alert-pill-actions" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              data-pill-bell-btn="1"
+              className={`ai-bell-pill-btn ${aiBellEnabled ? 'is-bell-on' : 'is-bell-muted'}`}
+              title={
+                aiBellEnabled
+                  ? t('Tắt chuông thông báo AI', 'Mute AI notification bell')
+                  : t('Bật lại chuông thông báo AI', 'Unmute AI notification bell')
+              }
+              onClick={onToggleAiBell}
+            >
+              {aiBellEnabled ? <BellOff size={11} /> : <Bell size={11} />}
+              <span>{aiBellEnabled ? t('Tắt chuông', 'Mute') : t('Bật chuông', 'Unmute')}</span>
+            </button>
+            <button
+              type="button"
+              className="icon-chip"
+              title={t('Đóng thông báo', 'Dismiss')}
+              onClick={onDismissAiAlert}
+            >
+              <X size={11} />
+            </button>
+          </div>
         </div>
       ) : breathingPhase ? (
         <div className="alarm-ring-row" onClick={(e) => e.stopPropagation()}>
@@ -220,6 +311,14 @@ export function IslandPillView({
                 <span className={`live-dot severity-${topActivity.severity}`} />
                 <span className="compact-title">{topActivity.title}</span>
               </>
+            ) : busyAiAgent ? (
+              <>
+                <Bot size={13} className="accent-theme" />
+                <span className="compact-title">
+                  {busyAiAgent.name}
+                  {busyAiAgent.model ? ` • ${busyAiAgent.model}` : busyAiAgent.message ? ` • ${busyAiAgent.message}` : ''}
+                </span>
+              </>
             ) : heavyNetwork ? (
               <>
                 <ArrowDown size={13} className="accent-theme" />
@@ -252,6 +351,12 @@ export function IslandPillView({
               </span>
             ) : topActivity?.progress !== undefined ? (
               <span className="compact-badge theme-badge">{topActivity.progress}%</span>
+            ) : busyAiAgent && !mediaActive ? (
+              <span className="compact-badge theme-badge">
+                {busyAiAgent.progress !== undefined
+                  ? `${busyAiAgent.progress}%`
+                  : t('AI chạy', 'AI Live')}
+              </span>
             ) : (
               <span className="compact-badge neutral-badge">{media.sourceApp || clockText}</span>
             )}

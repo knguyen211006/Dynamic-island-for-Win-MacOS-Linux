@@ -17,7 +17,9 @@ export interface CommandPreview {
     | 'mute'
     | 'ocr'
     | 'color'
-    | 'ports';
+    | 'ports'
+    | 'ai'
+    | 'bell';
   payload?: string;
 }
 
@@ -226,6 +228,18 @@ export function evaluateCommandInput(raw: string, lang: ResolvedLanguage = 'vi')
         id: 'ports',
         title: tr(lang, 'Xem các cổng Localhost đang mở', 'Inspect Listening Localhost Ports'),
         sub: tr(lang, 'Chuyển nhanh sang tab Cổng & Docker', 'Jump to Ports & Docker tab'),
+      },
+      {
+        keys: ['ai', 'giamsat'],
+        id: 'ai',
+        title: tr(lang, 'Mở bảng Giám sát AI đang chạy', 'Open Running AI Monitor'),
+        sub: tr(lang, 'Xem tiến trình AI, Webhook và thông báo Ting-Ting', 'View AI processes, webhook & Ting-Ting alerts'),
+      },
+      {
+        keys: ['bell', 'chuong', 'muteai'],
+        id: 'bell',
+        title: tr(lang, 'Bật / Tắt chuông thông báo AI', 'Toggle AI Notification Bell'),
+        sub: tr(lang, 'Tắt hoặc bật lại âm báo Ting-Ting khi có request AI', 'Mute or unmute Ting-Ting chime for AI alerts'),
       },
     ];
     const hit = map.find((m) => m.keys.some((k) => k.startsWith(cmd))) ?? map[0];
