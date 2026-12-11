@@ -13,11 +13,35 @@ export type ExpandedTab =
   | 'tools'
   | 'settings';
 
-export type LifeSubTab = 'finance' | 'daily' | 'quick' | 'fun';
+export type LifeSubTab = 'finance' | 'daily' | 'quick' | 'garden' | 'fun';
 
-export type ToolsSubTab = 'clip' | 'camera' | 'dev' | 'live' | 'plugins';
+export type ToolsSubTab =
+  | 'clip'
+  | 'bookmarks'
+  | 'pdf'
+  | 'studio'
+  | 'camera'
+  | 'dev'
+  | 'live'
+  | 'plugins';
 
 export type AccentTheme = 'cyan' | 'emerald' | 'amber' | 'rose';
+
+export type AppearanceMode = 'dark' | 'light';
+
+export type IslandDisplayStyle = 'pill' | 'notch';
+
+export type VisualizerTheme = 'equalizer' | 'neon' | 'aurora' | 'waveform';
+
+export type IslandSkinPreset = 'none' | 'misty' | 'cyber' | 'sakura' | 'forest' | 'custom';
+
+export type VirtualPetType = 'none' | 'puff' | 'bear' | 'mochi' | 'soot' | 'fox' | 'axolotl';
+
+export type ClipboardCategory = 'all' | 'work' | 'personal' | 'code' | 'other';
+
+export type BookmarkFolder = 'general' | 'work' | 'projects' | 'media';
+
+export type WaterPlantType = 'sprout' | 'pine' | 'rose' | 'blossom';
 
 export type IslandPosition = 'left' | 'center' | 'right';
 
@@ -142,6 +166,10 @@ export interface NotebookEntry {
   title: string;
   content: string;
   pinned: boolean;
+  images?: string[];
+  reminderAt?: number;
+  dailyReminderTime?: string; // HH:mm
+  lastReminderFiredDate?: string; // YYYY-MM-DD
   updatedAt: number;
   createdAt: number;
 }
@@ -221,6 +249,16 @@ export interface PinnedPhotoEntry {
   dataUrl: string;
 }
 
+export interface WaterGardenState {
+  goalMl: number;
+  cupMl: number;
+  plantType: WaterPlantType;
+  logsByDate: Record<string, number>;
+  remindEnabled: boolean;
+  remindIntervalMin: number;
+  lastDrinkAt: number;
+}
+
 export interface LifeDataState {
   vietQr: VietQrProfile;
   monthlyBudgetVnd: number;
@@ -235,6 +273,7 @@ export interface LifeDataState {
   smartHome: SmartHomeTile[];
   pinnedPhotos: PinnedPhotoEntry[];
   wifiProfile: { ssid: string; password: string; security: 'WPA' | 'WEP' | 'nopass' };
+  waterGarden: WaterGardenState;
 }
 
 export interface ListeningPortInfo {
@@ -273,6 +312,14 @@ export interface PluginDefinition {
 export interface IslandSettings {
   language: AppLanguage;
   theme: AccentTheme;
+  appearanceMode: AppearanceMode;
+  displayStyle: IslandDisplayStyle;
+  visualizerTheme: VisualizerTheme;
+  islandSkin: IslandSkinPreset;
+  customSkinDataUrl: string;
+  hideFromCapture: boolean;
+  petType: VirtualPetType;
+  clipboardSkipSecrets: boolean;
   position: IslandPosition;
   scale: number;
   glassOpacity: number;
@@ -291,7 +338,7 @@ export interface IslandSettings {
 
 export type AiAgentStatus = 'running' | 'thinking' | 'waiting' | 'done' | 'error' | 'idle';
 
-export type AiAgentCategory = 'agent' | 'local-llm' | 'ide' | 'webhook';
+export type AiAgentCategory = 'agent' | 'local-llm' | 'ide' | 'web-ai' | 'webhook';
 
 export interface AiAgentSession {
   id: string;
@@ -323,6 +370,13 @@ export interface AiAlertEvent {
   progress?: number;
   sound: boolean;
   flash: boolean;
+  actionable?: boolean;
+  command?: string;
+  pid?: number;
+  appTarget?: string;
+  tabUrl?: string;
+  decision?: 'approved' | 'denied' | 'replied';
+  replyText?: string;
   createdAt: number;
   expiresAt?: number;
   read: boolean;
@@ -333,8 +387,29 @@ export interface AiMonitorSnapshot {
   agents: AiAgentSession[];
   alerts: AiAlertEvent[];
   activeAlert: AiAlertEvent | null;
+  queuedAlertCount: number;
   totalRequests: number;
   lastScanAt: number;
+}
+
+export interface OsCapabilityTool {
+  id: string;
+  name: string;
+  available: boolean;
+  mode: 'native' | 'cli' | 'missing';
+  detail: string;
+}
+
+export interface CompanionStatus {
+  platform: SupportedPlatform;
+  extensionConnected: boolean;
+  extensionLastSyncAt: number;
+  extensionDir: string;
+  hasBundledExtension: boolean;
+  homebrewAvailable: boolean;
+  cliHooksInstalled: { claudeCode: boolean; codex: boolean };
+  tools: OsCapabilityTool[];
+  installHint: string;
 }
 
 export interface AiWebhookPayloadInput {
@@ -351,6 +426,11 @@ export interface AiWebhookPayloadInput {
   sound?: boolean;
   silent?: boolean;
   flash?: boolean;
+  actionable?: boolean;
+  command?: string;
+  appTarget?: string;
+  tabUrl?: string;
+  category?: AiAgentCategory;
   ttlMs?: number;
   hook_event_name?: string;
   tool_name?: string;
@@ -385,10 +465,36 @@ export interface ShelfFileItem {
 
 export interface ClipboardItem {
   id: string;
+  kind: 'text' | 'image' | 'file';
   text: string;
   preview: string;
+  imageDataUrl?: string;
+  filePath?: string;
+  category: Exclude<ClipboardCategory, 'all'>;
   pinned: boolean;
   copiedAt: number;
+}
+
+export interface BookmarkItem {
+  id: string;
+  label: string;
+  path: string;
+  isDirectory: boolean;
+  folder: BookmarkFolder;
+  createdAt: number;
+}
+
+export interface PdfToolResult {
+  ok: boolean;
+  outputPaths?: string[];
+  pageCount?: number;
+  message: string;
+}
+
+export interface ScreenSourceInfo {
+  id: string;
+  name: string;
+  thumbnailDataUrl: string;
 }
 
 export interface DisplayDescriptor {
@@ -407,6 +513,7 @@ export interface IslandRect {
   width: number;
   height: number;
   radius?: number;
+  flatTop?: boolean;
 }
 
 export type QuickSystemAction = 'screenshot' | 'lock';
@@ -427,6 +534,7 @@ export interface IslandStateSnapshot {
   activities: LiveActivity[];
   shelf: ShelfFileItem[];
   clipboard: ClipboardItem[];
+  bookmarks: BookmarkItem[];
   displays: DisplayDescriptor[];
   plugins: PluginDefinition[];
   lanShare: LanShareSession | null;

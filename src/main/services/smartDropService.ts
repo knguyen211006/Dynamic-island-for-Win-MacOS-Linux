@@ -18,16 +18,39 @@ export class SmartDropService {
           .map((p) => `'${p.replace(/'/g, "''")}'`)
           .join(',');
         const cmd = `Compress-Archive -LiteralPath @(${quotedPaths}) -DestinationPath '${outPath.replace(/'/g, "''")}' -Force`;
+        // Use -EncodedCommand (UTF-16LE Base64) so Vietnamese & Unicode filenames never fail
+        const encoded = Buffer.from(cmd, 'utf16le').toString('base64');
         await execFileAsync(
           'powershell.exe',
-          ['-NoProfile', '-NonInteractive', '-Command', cmd],
+          ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
           { timeout: 30_000, windowsHide: true },
         );
         return outPath;
       }
 
-      await execFileAsync('zip', ['-j', '-r', outPath, ...filePaths], { timeout: 30_000 });
-      return outPath;
+      // macOS / Linux: check if any path is a directory so we don't corrupt folder structure with -j
+      let hasDir = false;
+      for (const p of filePaths) {
+        try {
+          if ((await fs.stat(p)).isDirectory()) {
+            hasDir = true;
+            break;
+          }
+        } catch {
+          // Ignore missing entries
+        }
+      }
+      try {
+        const args = hasDir ? ['-r', outPath, ...filePaths] : ['-j', outPath, ...filePaths];
+        await execFileAsync('zip', args, { timeout: 30_000 });
+        return outPath;
+      } catch {
+        // Fallback on minimal Linux distros without `zip` binary: use built-in python3 zipfile
+        await execFileAsync('python3', ['-m', 'zipfile', '-c', outPath, ...filePaths], {
+          timeout: 30_000,
+        });
+        return outPath;
+      }
     } catch {
       return null;
     }

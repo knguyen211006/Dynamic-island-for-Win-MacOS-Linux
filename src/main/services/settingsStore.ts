@@ -74,9 +74,48 @@ export class SettingsStore {
         ? Math.min(0.98, Math.max(0.65, Number(raw.glassOpacity.toFixed(2))))
         : 0.94;
 
+    const appearanceMode = raw.appearanceMode === 'light' ? 'light' : 'dark';
+    const displayStyle = raw.displayStyle === 'notch' ? 'notch' : 'pill';
+    const visualizerTheme =
+      raw.visualizerTheme === 'neon' ||
+      raw.visualizerTheme === 'aurora' ||
+      raw.visualizerTheme === 'waveform'
+        ? raw.visualizerTheme
+        : 'equalizer';
+    const islandSkin =
+      raw.islandSkin === 'misty' ||
+      raw.islandSkin === 'cyber' ||
+      raw.islandSkin === 'sakura' ||
+      raw.islandSkin === 'forest' ||
+      raw.islandSkin === 'custom'
+        ? raw.islandSkin
+        : 'none';
+    const petType =
+      raw.petType === 'none' ||
+      raw.petType === 'bear' ||
+      raw.petType === 'mochi' ||
+      raw.petType === 'soot' ||
+      raw.petType === 'fox' ||
+      raw.petType === 'axolotl'
+        ? raw.petType
+        : 'puff';
+
     return {
       language: sanitizeLanguage(raw.language),
       theme,
+      appearanceMode,
+      displayStyle,
+      visualizerTheme,
+      islandSkin,
+      customSkinDataUrl:
+        typeof raw.customSkinDataUrl === 'string' &&
+        raw.customSkinDataUrl.startsWith('data:image/') &&
+        raw.customSkinDataUrl.length < 3_500_000
+          ? raw.customSkinDataUrl
+          : '',
+      hideFromCapture: Boolean(raw.hideFromCapture),
+      petType,
+      clipboardSkipSecrets: raw.clipboardSkipSecrets !== false,
       position,
       scale,
       glassOpacity,

@@ -1,5 +1,7 @@
 import {
   Archive,
+  FileImage,
+  FileStack,
   FileText,
   FolderOpen,
   Image as ImageIcon,
@@ -35,6 +37,8 @@ export function ShelfPanel({
   onPlayClick,
 }: ShelfPanelProps) {
   const { lang, t } = useI18n();
+  const shelfImages = shelf.filter((f) => IMAGE_EXTS.has(f.extension.toLowerCase()));
+  const shelfPdfs = shelf.filter((f) => f.extension.toLowerCase() === 'pdf');
 
   return (
     <section className="shelf-panel">
@@ -51,6 +55,32 @@ export function ShelfPanel({
           <button type="button" className="mini-btn" onClick={() => void bridge.pickShelfFiles()}>
             <Plus size={11} /> {t('Thêm tệp', 'Add Files')}
           </button>
+          {shelfImages.length > 0 && (
+            <button
+              type="button"
+              className="mini-btn"
+              title={t('Chuyển các ảnh trên kệ thành 1 tệp PDF offline', 'Convert shelf images to a single offline PDF')}
+              onClick={() => {
+                onPlayClick();
+                void bridge.imagesToPdf(shelfImages.map((s) => s.path));
+              }}
+            >
+              <FileImage size={11} /> {t('Ảnh→PDF', 'Img→PDF')}
+            </button>
+          )}
+          {shelfPdfs.length >= 2 && (
+            <button
+              type="button"
+              className="mini-btn"
+              title={t('Gộp các tệp PDF trên kệ thành 1 tệp', 'Merge shelf PDFs into one file')}
+              onClick={() => {
+                onPlayClick();
+                void bridge.mergePdfs(shelfPdfs.map((s) => s.path));
+              }}
+            >
+              <FileStack size={11} /> {t('Gộp PDF', 'Merge PDF')}
+            </button>
+          )}
           {shelf.length > 0 && (
             <button
               type="button"

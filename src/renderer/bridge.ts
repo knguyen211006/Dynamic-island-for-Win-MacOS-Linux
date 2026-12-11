@@ -4,6 +4,7 @@ import type {
   ActivityPayloadInput,
   AiAlertEvent,
   AiMonitorSnapshot,
+  BookmarkItem,
   CalendarMeeting,
   ClipboardItem,
   DisplayDescriptor,
@@ -30,7 +31,7 @@ function createFallbackBridge(): IslandBridgeApi {
   let mediaState: MediaTrackInfo = {
     title: 'Midnight Telemetry (Preview)',
     artist: 'Axiom Synth Engine',
-    album: 'Axiom Island v1.2',
+    album: 'Axiom Island v1.3',
     sourceApp: 'Preview',
     state: 'playing',
     updatedAt: Date.now(),
@@ -44,11 +45,13 @@ function createFallbackBridge(): IslandBridgeApi {
     agents: [],
     alerts: [],
     activeAlert: null,
+    queuedAlertCount: 0,
     totalRequests: 0,
     lastScanAt: Date.now(),
   };
   let shelf: ShelfFileItem[] = [];
   let clipboardItems: ClipboardItem[] = [];
+  let bookmarks: BookmarkItem[] = [];
   const displays: DisplayDescriptor[] = [
     {
       id: 1,
@@ -106,6 +109,7 @@ function createFallbackBridge(): IslandBridgeApi {
       activities,
       shelf,
       clipboard: clipboardItems,
+      bookmarks,
       displays,
       plugins: [],
       lanShare: null,
@@ -223,11 +227,32 @@ function createFallbackBridge(): IslandBridgeApi {
     pickLifePhoto: async () => null,
     copyClipboardItem: async () => true,
     toggleClipboardPin: async () => clipboardItems,
+    setClipboardCategory: async () => clipboardItems,
     removeClipboardItem: async () => clipboardItems,
     clearClipboardHistory: async () => {
       clipboardItems = [];
       return clipboardItems;
     },
+    pickAndAddBookmarks: async () => bookmarks,
+    addBookmarkPaths: async () => bookmarks,
+    setBookmarkFolder: async () => bookmarks,
+    removeBookmark: async () => bookmarks,
+    openBookmark: async () => true,
+    revealBookmark: async () => true,
+    pickPdfToolFiles: async () => [],
+    imagesToPdf: async () => ({ ok: false, message: 'Preview mode' }),
+    mergePdfs: async () => ({ ok: false, message: 'Preview mode' }),
+    splitPdf: async () => ({ ok: false, message: 'Preview mode' }),
+    reorderRotatePdf: async () => ({ ok: false, message: 'Preview mode' }),
+    optimizePdf: async () => ({ ok: false, message: 'Preview mode' }),
+    officeToPdf: async () => ({ ok: false, message: 'Preview mode' }),
+    capturePrimaryDesktop: async () => null,
+    listScreenSources: async () => [],
+    prepareScreenRecording: async () => true,
+    saveAnnotatedImage: async () => ({ savedPath: null, copied: false }),
+    pinImageOnDesktop: async () => false,
+    saveScreenRecording: async () => null,
+    pickCustomSkinImage: async () => null,
     addMeeting: async () => meetings,
     removeMeeting: async () => meetings,
     refreshCalendar: async () => meetings,
@@ -260,6 +285,7 @@ function createFallbackBridge(): IslandBridgeApi {
         progress: 100,
         sound: true,
         flash: true,
+        actionable: true,
         createdAt: now,
         expiresAt: now + 10_000,
         read: false,
@@ -283,6 +309,7 @@ function createFallbackBridge(): IslandBridgeApi {
       };
       return { agent, alert };
     },
+    respondToAiAlert: async () => ({ snapshot: aiMonitor, delivery: 'clipboard' as const }),
     dismissAiAlert: async (id) => {
       aiMonitor = {
         ...aiMonitor,
@@ -295,8 +322,10 @@ function createFallbackBridge(): IslandBridgeApi {
       aiMonitor = { ...aiMonitor, activeAlert: null };
       return true;
     },
+    nextAiAlert: async () => aiMonitor,
+    focusAiAgent: async () => false,
     clearAiAlerts: async () => {
-      aiMonitor = { ...aiMonitor, alerts: [], activeAlert: null };
+      aiMonitor = { ...aiMonitor, alerts: [], activeAlert: null, queuedAlertCount: 0 };
       return aiMonitor;
     },
     markAllAiAlertsRead: async () => {
@@ -313,6 +342,21 @@ function createFallbackBridge(): IslandBridgeApi {
       };
       return aiMonitor;
     },
+    getCompanionStatus: async () => ({
+      platform: 'win32',
+      extensionConnected: false,
+      extensionLastSyncAt: 0,
+      extensionDir: '',
+      hasBundledExtension: false,
+      homebrewAvailable: false,
+      cliHooksInstalled: { claudeCode: false, codex: false },
+      tools: [],
+      installHint: '',
+    }),
+    openBundledExtension: async () => ({ ok: false, extensionDir: '', message: 'Preview mode' }),
+    installOsCompanionTools: async () => ({ ok: false, message: 'Preview mode' }),
+    openAudioCaptureSettings: async () => false,
+    installAiCliHooks: async () => ({ ok: false, installed: [], message: 'Preview mode' }),
     pushActivity: async (input: ActivityPayloadInput) => {
       const next: LiveActivity = {
         id: input.id || crypto.randomUUID(),
@@ -353,6 +397,8 @@ function createFallbackBridge(): IslandBridgeApi {
     onActivities: () => () => undefined,
     onShelf: () => () => undefined,
     onClipboard: () => () => undefined,
+    onBookmarks: () => () => undefined,
+    onQuickPasteShortcut: () => () => undefined,
     onLanShare: () => () => undefined,
     onPlugins: () => () => undefined,
     onSettings: () => () => undefined,

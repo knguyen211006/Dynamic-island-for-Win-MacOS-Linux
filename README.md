@@ -6,7 +6,7 @@
 
 **Axiom Island** là ứng dụng **Dynamic Island** đa nền tảng chạy nổi ở đỉnh màn hình cho **Windows**, **macOS** và **Linux**, xây dựng bằng **Electron 35**, **React 19**, **TypeScript 5.7**, **Vite 6** và bộ máy vật lý lò xo **RK4** 60fps.
 
-![Version](https://img.shields.io/badge/version-v1.2-0ea5e9?style=flat-square)
+![Version](https://img.shields.io/badge/version-v1.3.0-0ea5e9?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-10b981?style=flat-square)
 ![Electron](https://img.shields.io/badge/Electron-35-47848f?style=flat-square)
 ![React](https://img.shields.io/badge/React-19-61dafb?style=flat-square)
@@ -84,7 +84,7 @@ Sau đó mở lại **Axiom Island** như bình thường.
 
 ## Điểm nổi bật
 
-- **Chuyển động lò xo RK4 mượt mà**: Tự động biến đổi giữa 3 trạng thái `idle` → `compact` → `expanded`, hỗ trợ đổi tỷ lệ hiển thị (`85% – 112%`), đa màn hình, tự ẩn khi mở ứng dụng toàn màn hình và click ra ngoài desktop để tự thu gọn (có nút ghim khi cần giữ mở).
+- **Chuyển động lò xo RK4 mượt mà & Cá nhân hóa sâu**: Hỗ trợ giao diện **Tối / Sáng**, kiểu **Viên thuốc (Pill)** hoặc **Tai thỏ (Notch)**, **Skin ảnh nền đảo** (Misty, Cyber, Sakura, Forest hoặc ảnh riêng), **Thú ảo tương tác** (6 loài miễn phí: Puff, Bear, Mochi, Soot, Fox, Axolotl) ngủ khi rảnh & reo mừng khi AI xong việc, và nút **Ẩn khỏi chụp/quay/chia sẻ màn hình** (`setContentProtection`).
 - **Cắt vùng bo tròn gốc trên Windows 11**: Kết hợp `BrowserWindow.setShape` theo từng khung hình RK4 cùng Win32 `StripOverlayChrome` để loại bỏ hoàn toàn viền mờ/dải tiêu đề của DWM.
 - **Đa ngôn ngữ tức thì**: Hỗ trợ **Tiếng Việt**, **English** hoặc **Theo hệ điều hành (`System`)** — chuyển đổi trực tiếp trong Cài đặt hoặc menu Khay hệ thống mà không cần khởi động lại.
 - **Tích hợp sâu với từng hệ điều hành**: Không phụ thuộc dịch vụ đám mây bên thứ ba cho các thao tác cốt lõi (âm lượng, media, pin, CPU/RAM/mạng, độ sáng, micro, Bluetooth).
@@ -95,19 +95,21 @@ Sau đó mở lại **Axiom Island** như bình thường.
 
 ### 1. Media & Lời bài hát
 - Điều khiển phát/tạm dừng, chuyển bài trực tiếp từ hệ điều hành (Spotify, trình duyệt, trình phát nhạc...), bấm vào ảnh bìa để quay lại đúng nơi đang phát.
-- Hiển thị ảnh bìa HD, phổ sóng âm trực quan, thanh tiến độ và lời bài hát đồng bộ qua **LRCLIB** (khớp chuẩn cho Spotify / Apple Music / bản thu âm).
-- **Đồng bộ lời chuẩn 100% cho MV YouTube (Tiện ích Chrome/Edge đi kèm)**: Cài thư mục [`extensions/axiom-youtube-sync`](extensions/axiom-youtube-sync) vào `chrome://extensions` (bật **Developer mode → Load unpacked**) để lấy trực tiếp phụ đề gốc từng mili-giây & ảnh bìa HD từ chính video YouTube bạn đang xem — không bị lệch intro MV.
+- Hiển thị ảnh bìa HD, **4 kiểu sóng nhạc** (`Equalizer`, `Neon`, `Aurora`, `Waveform`), thanh tiến độ và lời bài hát đồng bộ qua **LRCLIB** (khớp chuẩn cho Spotify / Apple Music / bản thu âm).
+- **Đồng bộ lời chuẩn 100% cho MV YouTube & Web AI (Tiện ích tích hợp sẵn trong app)**: Bấm ngay nút **`Bật YT 100%`** trong tab Nhạc (hoặc **`Web AI`** trong tab AI) — ứng dụng tự bung sẵn tiện ích Chrome/Edge/Brave/Arc và chép `chrome://extensions`, chỉ cần bấm *Load unpacked* để đồng bộ phụ đề gốc từng mili-giây trên YouTube lẫn thông báo trả lời từ **ChatGPT / Claude / Gemini / DeepSeek / Perplexity / Grok Web**.
 
 ### 2. Giám sát AI đang chạy & Chuông thông báo (AI Monitor)
-- **Tự động phát hiện AI đang hoạt động** đa nền tảng (Windows / macOS / Linux): Antigravity, Claude Code, Codex, ChatGPT, GitHub Copilot, Cursor, Windsurf, Gemini CLI, Aider, OpenCode, Ollama (tự đọc model đang chạy qua `/api/ps`), LM Studio, llama.cpp, vLLM, ComfyUI...
-- **Thông báo Ting-Ting & sáng nhấp nháy**: Khi có request gửi tới cổng `POST /ai` (hỗ trợ cả hook của Claude Code, Codex & `POST /activity`), thanh Dynamic Island phát âm chuông đôi **Ting-Ting**, sáng viền/hào quang nhấp nháy theo trạng thái và hiện thẻ thông báo ngay trên đỉnh màn hình.
-- **Nút tắt/bật chuông 1 chạm**: Tắt hoặc bật lại chuông thông báo ngay trên thanh thông báo đang nhấp nháy, thanh tiêu đề Island, tab **AI**, Cài đặt, Khay hệ thống hoặc bảng lệnh (`>chuong` / `>bell`).
+- **Quét đúng AI & Model đang chạy thật** đa nền tảng (Windows / macOS / Linux): hiển thị rõ model đang xử lý thực tế từ **Ollama (`/api/ps`)**, **LM Studio / vLLM / llama.cpp / Jan (`/v1/models`)**, cùng phiên làm việc thời gian thực của **Antigravity**, **Codex**, **Claude Code**, **Gemini CLI**, **VS Code Copilot Chat**, **Cursor**, **Windsurf**, **Cline**, **Roo Code** và **Web AI** (**ChatGPT, Claude, Gemini, DeepSeek, Perplexity, Grok, Copilot Web**); gom gọn các app chỉ mở ở nền để không rối mắt.
+- **Hàng đợi nhiều task & Tự phát hiện AI hỏi lại**: Hỗ trợ nhận nhiều thông báo task liên tục không bị nuốt (kèm badge hàng đợi `+N` và nút chuyển nhanh), tự phân biệt khi AI **hoàn thành task** vs **đang hỏi lại / chờ xác nhận** (hỗ trợ cả tiếng Việt & tiếng Anh) để phát chuông đôi **Ting-Ting**, sáng viền nhấp nháy và ưu tiên hiện ngay trên đỉnh màn hình.
+- **Trả lời 2 chiều & Duyệt AI trực tiếp trên đảo**: Nhập câu trả lời trực tiếp trên thẻ thông báo để **gửi thẳng vào ChatGPT / Claude / Gemini / DeepSeek Web**, duyệt/từ chối `POST /ai/ask`, hoặc tự chép & nhảy thẳng sang đúng cửa sổ **Codex / VS Code / Antigravity / Cursor** đa nền tảng.
+- **Nút tắt/bật chuông 1 chạm & Tự cài CLI Hook**: Bật/tắt chuông ở mọi nơi (`>chuong` / `>bell`) và bấm **`CLI Hook`** để tự nối hook cho Claude Code.
 
-### 3. Ghi chú & Ghi âm (Notes)
-- Ghi chú nhanh dạng sổ tay có tìm kiếm, ghim và lưu cục bộ.
+### 3. Ghi chú Pro & Ghi âm (Notes)
+- Ghi chú nhanh dạng sổ tay có tìm kiếm, ghim, **checklist bấm đánh dấu**, **đính kèm ảnh** (bấm để ghim nổi lên desktop) và **đặt lịch nhắc hằng ngày (`HH:mm`)**.
 - Ghi âm giọng nói (**Voice Memos**) và phát lại ngay trong island.
 
-### 4. Tiện ích Đời sống (Life Hub — 17 công cụ)
+### 4. Tiện ích Đời sống (Life Hub — 18 công cụ)
+- **Vườn uống nước (Water Garden)**: Đặt mục tiêu uống nước mỗi ngày, bấm tưới để nuôi cây (**Cây vườn, Thông Noel, Hoa hồng, Cây đào**) lớn qua 5 giai đoạn tới lúc nở hoa kèm nhắc nhẹ mỗi 60 phút.
 - **Tài chính & QR**: Tạo mã **VietQR** chuẩn EMVCo (hỗ trợ nhập tiền nhanh kiểu `45k`, `1tr5`), **Thu Chi 3s**, **Chia Bill**, quản lý **Gói gia hạn**, **Tính Sale chồng tầng & so sánh đơn giá**.
 - **Dịch • Âm lịch • Thói quen**: **Dịch nhanh**, **Âm lịch Việt Nam** (UTC+7), theo dõi **Habit Streak**, **Đồng hồ thế giới**.
 - **Báo thức • Wi-Fi • Chữ**: **Báo thức tự nhiên** (`15p`, `30s`, `1h30p`, `21:30`, `7h15`), **Nhiều bộ đếm giờ song song**, **Tạo QR Wi-Fi**, **Xóa tham số tracking URL**, **Công cụ xử lý văn bản**.
@@ -129,11 +131,14 @@ Sau đó mở lại **Axiom Island** như bình thường.
 - **Truyền LAN (LAN Drop)**: Quét mã QR trên điện thoại để gửi/nhận tệp 2 chiều qua cùng mạng Wi-Fi cục bộ.
 
 ### 8. Công cụ (Tools) & Bảng lệnh (`Ctrl/Cmd + K`)
-- **Clipboard History**: Xem lại, ghim và sao chép nhanh lịch sử bộ nhớ tạm.
+- **Clipboard nâng cao (RAM riêng tư)**: Lưu cả **văn bản & ảnh**, phân loại theo **thư mục màu**, tự bỏ qua mật khẩu/API key từ trình quản lý mật khẩu, nhấn `Ctrl/Cmd + Shift + V` để mở dán nhanh.
+- **Bookmark tệp & thư mục**: Ghim lối tắt tệp/thư mục hay dùng theo danh mục để mở tức thì.
+- **Bộ công cụ PDF & Văn phòng 100% Offline**: **Ảnh → PDF**, **Gộp PDF**, **Tách trang PDF**, **Sắp xếp / Xoay trang PDF**, **Nén tối ưu PDF**, và **Word / Excel / PowerPoint → PDF** (qua LibreOffice hoặc MS Office cục bộ).
+- **Chụp chú thích • Ghim ảnh nổi • Quay màn hình**: Chụp màn hình vẽ mũi tên/khung/bút/chữ rồi chép, lưu PNG hoặc **ghim ảnh nổi luôn nằm trên desktop**; **quay màn hình** kèm âm thanh máy & mic có đếm ngược 3s và chấm đỏ `REC` trên đảo.
 - **Webcam Mirror**: Soi nhanh camera trước cuộc họp (kèm đèn trợ sáng).
 - **Dev Ports & Docker**: Liệt kê các cổng đang mở và container Docker đang chạy.
 - **Live Activity Webhook & Plugins**: Nhận thông báo tiến trình từ script/CI cục bộ và mở rộng qua thư mục plugin.
-- **Command Palette (`Ctrl/Cmd + K`)**: Tính toán, chuyển đổi nhanh và điều hướng mọi tab bằng bàn phím.
+- **Command Palette (`Ctrl/Cmd + K`)**: Tính toán, chuyển đổi nhanh và điều hướng mọi tab (`>ai`, `>chuong`, `>pdf`, `>record`, `>bookmarks`, `>water`, `>privacy`...).
 
 ---
 
@@ -142,8 +147,8 @@ Sau đó mở lại **Axiom Island** như bình thường.
 | Hệ điều hành | Adapter | Cơ chế tích hợp gốc |
 | --- | --- | --- |
 | **Windows** | `src/main/platform/windows.ts` | Cầu nối PowerShell NDJSON chạy nền: WinRT SMTC (media), CoreAudio COM (`IAudioEndpointVolume` / mic), WMI/CIM (pin, độ sáng), WinRT OCR và Win32 `StripOverlayChrome` + `setShape`. |
-| **macOS** | `src/main/platform/macos.ts` | Căn sát tai thỏ (`0px` top margin), AppleScript (Spotify / Apple Music), `pmset` (pin), điều khiển âm lượng/độ sáng hệ thống. |
-| **Linux** | `src/main/platform/linux.ts` | MPRIS2 qua `playerctl`, PipeWire (`wpctl`) / PulseAudio (`pactl`), `/sys/class/power_supply` (pin) và cơ chế click-through tương thích X11/Wayland. |
+| **macOS** | `src/main/platform/macos.ts` | Căn sát tai thỏ (`0px`), AppleScript (Spotify / Apple Music), `pmset` (pin), Apple Vision OCR gốc (VI+EN), độ sáng `DisplayServices` + đổi loa `CoreAudio` / Homebrew 1-click và quay âm thanh nội bộ qua `ScreenCaptureKit`. |
+| **Linux** | `src/main/platform/linux.ts` | MPRIS2 (`playerctl`), PipeWire (`wpctl`) / PulseAudio (`pactl`), `/sys/class/power_supply`, `ss` fallback, `autostart .desktop`, hỗ trợ cả X11 & Wayland (`grim`+`slurp`, `flameshot`). |
 
 ---
 

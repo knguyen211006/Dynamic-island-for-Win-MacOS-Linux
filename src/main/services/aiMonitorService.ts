@@ -13,6 +13,7 @@ import type {
   LiveActivity,
   ResolvedLanguage,
 } from '../../shared/types';
+import { AiSessionWatcher, detectNeedsUserReply, type AiSessionEvent } from './aiSessionWatcher';
 
 const execFileAsync = promisify(execFile);
 
@@ -265,14 +266,46 @@ export class AiMonitorService {
 
   private readonly autoAgents = new Map<string, AiAgentSession>();
   private readonly webhookAgents = new Map<string, AiAgentSession>();
+  private readonly sessionStates = new Map<
+    string,
+    {
+      status: AiAgentStatus;
+      model?: string;
+      message?: string;
+      progress?: number;
+      requestCount: number;
+      updatedAt: number;
+    }
+  >();
   private readonly alerts: AiAlertEvent[] = [];
+  private readonly alertQueue: AiAlertEvent[] = [];
   private activeAlert: AiAlertEvent | null = null;
+  private activeAlertShownAt = 0;
+  private lastScanFingerprint = '';
   private lastOllamaModelsKey = '';
+  private readonly sessionWatcher: AiSessionWatcher;
+  private readonly pendingDecisions = new Map<
+    string,
+    (res: { decision: 'approved' | 'denied' | 'replied'; replyText?: string }) => void
+  >();
+  private readonly resolvedDecisions = new Map<
+    string,
+    { decision: 'approved' | 'denied' | 'replied'; replyText?: string; respondedAt: number }
+  >();
+  private readonly outboundWebReplies: Array<{
+    id: string;
+    agentId: string;
+    tabUrl?: string;
+    text: string;
+    createdAt: number;
+  }> = [];
 
   private readonly snapshotListeners = new Set<(snapshot: AiMonitorSnapshot) => void>();
   private readonly alertListeners = new Set<(alert: AiAlertEvent) => void>();
 
-  constructor(private readonly getLang: () => ResolvedLanguage) {}
+  constructor(private readonly getLang: () => ResolvedLanguage) {
+    this.sessionWatcher = new AiSessionWatcher(getLang, (ev) => this.handleSessionEvent(ev));
+  }
 
   public start(): void {
     if (!this.sweepTimer) {
@@ -283,14 +316,16 @@ export class AiMonitorService {
         if (this.monitoringEnabled) {
           void this.scanNow();
         }
-      }, 5000);
+      }, 8000);
     }
     if (this.monitoringEnabled) {
+      this.sessionWatcher.start();
       void this.scanNow();
     }
   }
 
   public stop(): void {
+    this.sessionWatcher.stop();
     if (this.scanTimer) {
       clearInterval(this.scanTimer);
       this.scanTimer = null;
@@ -305,8 +340,10 @@ export class AiMonitorService {
     if (this.monitoringEnabled === enabled) return;
     this.monitoringEnabled = enabled;
     if (enabled) {
+      this.sessionWatcher.start();
       void this.scanNow();
     } else {
+      this.sessionWatcher.stop();
       this.autoAgents.clear();
       this.emitSnapshot();
     }
@@ -325,9 +362,11 @@ export class AiMonitorService {
   public getSnapshot(): AiMonitorSnapshot {
     const merged = [...this.webhookAgents.values(), ...this.autoAgents.values()].sort((a, b) => {
       const rank = (s: AiAgentSession): number => {
-        if (s.status === 'waiting') return 5;
-        if (s.status === 'error') return 4;
-        if (s.status === 'running' || s.status === 'thinking') return 3;
+        if (s.status === 'waiting') return 6;
+        if (s.status === 'error') return 5;
+        if (s.status === 'thinking') return 4;
+        if (s.status === 'done') return 3.5;
+        if (s.status === 'running') return 3;
         if (s.source === 'webhook') return 2;
         return 1;
       };
@@ -341,6 +380,7 @@ export class AiMonitorService {
       agents: merged,
       alerts: [...this.alerts],
       activeAlert: this.activeAlert ? { ...this.activeAlert } : null,
+      queuedAlertCount: this.alertQueue.length,
       totalRequests: this.totalRequests,
       lastScanAt: this.lastScanAt,
     };
@@ -377,21 +417,31 @@ export class AiMonitorService {
             existing.processCount = (existing.processCount ?? 1) + 1;
             existing.memoryMb = Number(((existing.memoryMb ?? 0) + proc.memoryMb).toFixed(0));
           } else {
+            const liveState = this.sessionStates.get(rule.id);
+            const isLiveFresh =
+              liveState &&
+              now - liveState.updatedAt <
+                (liveState.status === 'thinking' || liveState.status === 'running' || liveState.status === 'waiting'
+                  ? 90_000
+                  : 180_000);
+            // Background processes without an active session or loaded model are marked 'idle'
+            // so we NEVER falsely clutter the active list with dormant apps/daemons!
             detected.set(rule.id, {
               id: rule.id,
               name: rule.name,
               category: rule.category,
-              status: 'running',
+              status: isLiveFresh ? liveState.status : 'idle',
               source: 'auto',
               pid: proc.pid,
               processCount: 1,
               memoryMb: Math.round(proc.memoryMb),
               port: prev?.port,
-              model: prev?.model,
-              message: prev?.message,
-              requestCount: prev?.requestCount ?? 0,
+              model: (isLiveFresh ? liveState.model : undefined) ?? (prev?.status !== 'idle' ? prev?.model : undefined),
+              message: isLiveFresh ? liveState.message : undefined,
+              progress: isLiveFresh ? liveState.progress : undefined,
+              requestCount: liveState?.requestCount ?? prev?.requestCount ?? 0,
               startedAt: prev?.startedAt ?? now,
-              updatedAt: now,
+              updatedAt: isLiveFresh ? liveState.updatedAt : now,
             });
           }
           break;
@@ -400,13 +450,24 @@ export class AiMonitorService {
 
       // 2) Match known local AI server ports
       let ollamaPortOpen = false;
+      const openAiCompatPorts: Array<{ id: string; port: number }> = [];
       for (const p of ports) {
         for (const pr of PORT_RULES) {
           if (p.port !== pr.port) continue;
           const procName = pidToName.get(p.pid) || '';
           if (pr.requireProcessPattern && !pr.requireProcessPattern.test(procName)) continue;
 
-          if (pr.port === 11434) ollamaPortOpen = true;
+          if (pr.port === 11434) {
+            ollamaPortOpen = true;
+          } else if (
+            pr.port === 1234 ||
+            pr.port === 1337 ||
+            pr.port === 4891 ||
+            pr.port === 8000 ||
+            pr.port === 8080
+          ) {
+            openAiCompatPorts.push({ id: pr.id, port: pr.port });
+          }
           const existing = detected.get(pr.id);
           const prev = this.autoAgents.get(pr.id);
           if (existing) {
@@ -416,7 +477,7 @@ export class AiMonitorService {
               id: pr.id,
               name: pr.name,
               category: pr.category,
-              status: 'running',
+              status: 'idle',
               source: 'auto',
               pid: p.pid,
               processCount: 1,
@@ -429,6 +490,29 @@ export class AiMonitorService {
             });
           }
         }
+      }
+
+      // 2b) Probe real loaded models on OpenAI-compatible local LLM servers (LM Studio, vLLM, llama.cpp, Jan)
+      if (openAiCompatPorts.length > 0) {
+        await Promise.all(
+          openAiCompatPorts.map(async ({ id, port }) => {
+            const models = await this.probeOpenAiCompatModels(port);
+            const sess = detected.get(id);
+            if (!sess) return;
+            if (models.length > 0) {
+              sess.status = 'running';
+              sess.model = models[0];
+              sess.message =
+                models.length > 1
+                  ? models.slice(0, 3).join(', ')
+                  : tr(this.getLang(), `Model đang chạy trên :${port}`, `Model loaded on :${port}`);
+            } else {
+              sess.status = 'idle';
+              sess.model = undefined;
+              sess.message = tr(this.getLang(), `Sẵn sàng trên cổng ${port}`, `Ready on port ${port}`);
+            }
+          }),
+        );
       }
 
       // 3) Live Ollama active-model probe (fast local HTTP, 450ms timeout)
@@ -490,18 +574,90 @@ export class AiMonitorService {
         this.lastOllamaModelsKey = '';
       }
 
-      // Replace autoAgents map cleanly
+      // Replace autoAgents map cleanly and emit snapshot only if state meaningfully changed
       this.autoAgents.clear();
       for (const [id, session] of detected) {
         this.autoAgents.set(id, session);
       }
 
       this.lastScanAt = now;
+      const firstBaseline = !this.hasBaselineScan;
       this.hasBaselineScan = true;
-      this.emitSnapshot();
+      const nextFp = [...detected.values()]
+        .map((a) => `${a.id}:${a.status}:${a.model ?? ''}:${a.port ?? ''}:${a.processCount ?? 0}:${a.requestCount}`)
+        .sort()
+        .join('|');
+      if (firstBaseline || nextFp !== this.lastScanFingerprint) {
+        this.lastScanFingerprint = nextFp;
+        this.emitSnapshot();
+      }
       return this.getSnapshot();
     } finally {
       this.scanning = false;
+    }
+  }
+
+  private handleSessionEvent(ev: AiSessionEvent): void {
+    if (!this.monitoringEnabled) return;
+    const now = Date.now();
+    const prevState = this.sessionStates.get(ev.agentId);
+    const prevAgent = this.autoAgents.get(ev.agentId);
+    const deltaReq = ev.isNewRequest ? 1 : 0;
+    const nextReqCount = (prevState?.requestCount ?? prevAgent?.requestCount ?? 0) + deltaReq;
+
+    if (deltaReq > 0 || ev.shouldAlert) {
+      this.totalRequests += 1;
+    }
+
+    this.sessionStates.set(ev.agentId, {
+      status: ev.status,
+      model: ev.model ?? prevState?.model ?? prevAgent?.model,
+      message: ev.message,
+      progress: ev.progress,
+      requestCount: Math.max(nextReqCount, ev.shouldAlert ? (prevState?.requestCount ?? 0) + 1 : nextReqCount),
+      updatedAt: now,
+    });
+
+    const updatedState = this.sessionStates.get(ev.agentId)!;
+    const merged: AiAgentSession = {
+      id: ev.agentId,
+      name: ev.agentName,
+      category: ev.category,
+      status: ev.status,
+      source: 'auto',
+      pid: prevAgent?.pid,
+      processCount: prevAgent?.processCount,
+      memoryMb: prevAgent?.memoryMb,
+      port: prevAgent?.port,
+      model: updatedState.model,
+      message: ev.message,
+      progress: ev.progress,
+      requestCount: updatedState.requestCount,
+      startedAt: prevAgent?.startedAt ?? now,
+      updatedAt: now,
+    };
+    this.autoAgents.set(ev.agentId, merged);
+
+    if (ev.shouldAlert) {
+      const ttlMs = ev.status === 'waiting' || ev.status === 'error' ? 16_000 : 11_000;
+      this.pushAlert({
+        agentId: ev.agentId,
+        agentName: ev.agentName,
+        title: ev.title,
+        message: ev.message,
+        status: ev.status,
+        severity: statusToSeverity(ev.status),
+        source: 'auto',
+        progress: ev.progress,
+        sound: ev.sound,
+        flash: ev.flash,
+        actionable: ev.actionable,
+        pid: prevAgent?.pid,
+        appTarget: ev.appTarget,
+        ttlMs,
+      });
+    } else {
+      this.emitSnapshot();
     }
   }
 
@@ -549,12 +705,15 @@ export class AiMonitorService {
     }
 
     if (!agentName) agentName = 'AI Agent';
-    const status = normalizeStatus(rawStatus);
+    let status = normalizeStatus(rawStatus);
+    if (status === 'done' && detectNeedsUserReply(`${title} ${message}`)) {
+      status = 'waiting';
+    }
     if (!title) {
       if (status === 'done') {
         title = tr(lang, `${agentName} đã hoàn thành`, `${agentName} completed`);
       } else if (status === 'waiting') {
-        title = tr(lang, `${agentName} đang chờ xác nhận`, `${agentName} waiting for input`);
+        title = tr(lang, `${agentName} đang hỏi / chờ xác nhận`, `${agentName} waiting for input`);
       } else if (status === 'error') {
         title = tr(lang, `${agentName} gặp lỗi`, `${agentName} encountered an error`);
       } else {
@@ -578,10 +737,18 @@ export class AiMonitorService {
           ? 100
           : undefined;
 
+    const category: AiAgentCategory =
+      input.category === 'web-ai' ||
+      input.category === 'ide' ||
+      input.category === 'agent' ||
+      input.category === 'local-llm'
+        ? input.category
+        : 'webhook';
+
     const agent: AiAgentSession = {
       id: agentId,
       name: agentName.slice(0, 48),
-      category: 'webhook',
+      category,
       status,
       source: 'webhook',
       model: input.model ? String(input.model).slice(0, 64) : prev?.model,
@@ -603,6 +770,31 @@ export class AiMonitorService {
         ? Math.min(120_000, Math.max(3000, input.ttlMs))
         : defaultTtl;
 
+    // Silent status updates (e.g., Web AI "thinking..." start) update the active agent list
+    // without popping a notification banner or ringing the bell.
+    if (input.silent === true && (status === 'thinking' || status === 'running' || status === 'idle')) {
+      const quietAlert: AiAlertEvent = {
+        id: crypto.randomUUID(),
+        agentId,
+        agentName: agent.name,
+        title: title.slice(0, 120),
+        message: message.slice(0, 200),
+        status,
+        severity: statusToSeverity(status, input.severity),
+        source: 'webhook',
+        progress,
+        sound: false,
+        flash: false,
+        actionable: false,
+        appTarget: input.appTarget ? String(input.appTarget).slice(0, 64) : undefined,
+        tabUrl: input.tabUrl ? String(input.tabUrl).slice(0, 300) : undefined,
+        createdAt: now,
+        read: true,
+      };
+      this.emitSnapshot();
+      return { agent, alert: quietAlert };
+    }
+
     const alert = this.pushAlert({
       agentId,
       agentName: agent.name,
@@ -614,10 +806,168 @@ export class AiMonitorService {
       progress,
       sound: shouldSound,
       flash: shouldFlash,
+      actionable: Boolean(input.actionable) || status === 'waiting' || Boolean(input.command),
+      command: input.command ? String(input.command).slice(0, 180) : undefined,
+      appTarget: input.appTarget ? String(input.appTarget).slice(0, 64) : undefined,
+      tabUrl: input.tabUrl ? String(input.tabUrl).slice(0, 300) : undefined,
       ttlMs,
     });
 
     return { agent, alert };
+  }
+
+  public waitForDecision(
+    alertId: string,
+    timeoutMs = 120_000,
+  ): Promise<{ decision: 'approved' | 'denied' | 'replied' | 'timeout'; replyText?: string }> {
+    const already = this.resolvedDecisions.get(alertId);
+    if (already) return Promise.resolve({ decision: already.decision, replyText: already.replyText });
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.pendingDecisions.delete(alertId);
+        resolve({ decision: 'timeout' });
+      }, Math.min(180_000, Math.max(5000, timeoutMs)));
+
+      this.pendingDecisions.set(alertId, (res) => {
+        clearTimeout(timer);
+        resolve(res);
+      });
+    });
+  }
+
+  public getDecision(alertId: string): {
+    decision: 'approved' | 'denied' | 'replied' | 'pending';
+    replyText?: string;
+    respondedAt?: number;
+  } {
+    const found = this.resolvedDecisions.get(alertId);
+    if (found) return found;
+    return { decision: 'pending' };
+  }
+
+  public claimOutboundWebReply(
+    agentId?: string,
+    tabUrl?: string,
+  ): { id: string; agentId: string; tabUrl?: string; text: string } | null {
+    const now = Date.now();
+    // Drop expired replies older than 45s
+    for (let i = this.outboundWebReplies.length - 1; i >= 0; i--) {
+      if (now - this.outboundWebReplies[i].createdAt > 45_000) {
+        this.outboundWebReplies.splice(i, 1);
+      }
+    }
+    const idx = this.outboundWebReplies.findIndex((item) => {
+      if (agentId && item.agentId !== agentId) return false;
+      if (tabUrl && item.tabUrl) {
+        // Match exact tab URL or same origin when tab navigated
+        try {
+          return item.tabUrl === tabUrl || new URL(item.tabUrl).origin === new URL(tabUrl).origin;
+        } catch {
+          return true;
+        }
+      }
+      return true;
+    });
+    if (idx < 0) return null;
+    const [claimed] = this.outboundWebReplies.splice(idx, 1);
+    return {
+      id: claimed.id,
+      agentId: claimed.agentId,
+      tabUrl: claimed.tabUrl,
+      text: claimed.text,
+    };
+  }
+
+  public respondToAlert(
+    alertId: string,
+    decision: 'approved' | 'denied' | 'replied',
+    replyText?: string,
+  ): {
+    snapshot: AiMonitorSnapshot;
+    delivery: 'webhook' | 'web-ai' | 'clipboard';
+    targetAlert?: AiAlertEvent;
+  } {
+    const lang = this.getLang();
+    const cleanReply = replyText?.trim().slice(0, 600) || undefined;
+    const target =
+      this.alerts.find((a) => a.id === alertId) ??
+      (this.activeAlert?.id === alertId ? this.activeAlert : undefined);
+
+    const agent = target
+      ? this.webhookAgents.get(target.agentId) ?? this.autoAgents.get(target.agentId)
+      : undefined;
+
+    const effectiveText =
+      cleanReply ??
+      (decision === 'approved'
+        ? tr(lang, 'Đồng ý, tiếp tục đi.', 'Yes, go ahead and proceed.')
+        : decision === 'denied'
+          ? tr(lang, 'Không, dừng lại giúp mình.', 'No, please stop and do not proceed.')
+          : undefined);
+
+    const waiter = this.pendingDecisions.get(alertId);
+    const isWebAi = Boolean(
+      target && (target.agentId.startsWith('web-') || agent?.category === 'web-ai'),
+    );
+
+    let delivery: 'webhook' | 'web-ai' | 'clipboard' = 'clipboard';
+    if (waiter) {
+      delivery = 'webhook';
+    } else if (isWebAi && effectiveText && target) {
+      delivery = 'web-ai';
+      this.outboundWebReplies.push({
+        id: crypto.randomUUID(),
+        agentId: target.agentId,
+        tabUrl: target.tabUrl,
+        text: effectiveText,
+        createdAt: Date.now(),
+      });
+      if (this.outboundWebReplies.length > 10) {
+        this.outboundWebReplies.shift();
+      }
+    }
+
+    if (target) {
+      target.decision = decision;
+      target.replyText = cleanReply;
+      target.read = true;
+      if (agent) {
+        agent.status = decision === 'denied' ? 'idle' : isWebAi ? 'thinking' : 'running';
+        agent.message =
+          delivery === 'web-ai'
+            ? tr(lang, `Đã gửi thẳng vào ${agent.name}: ${effectiveText}`, `Sent directly to ${agent.name}: ${effectiveText}`)
+            : decision === 'approved'
+              ? tr(lang, 'Đã cho phép thực thi từ Dynamic Island', 'Approved from Dynamic Island')
+              : decision === 'denied'
+                ? tr(lang, 'Đã từ chối từ Dynamic Island', 'Denied from Dynamic Island')
+                : cleanReply || tr(lang, 'Đã phản hồi từ Dynamic Island', 'Replied from Dynamic Island');
+        agent.updatedAt = Date.now();
+      }
+    }
+
+    if (this.activeAlert?.id === alertId) {
+      this.promoteNextQueuedAlert();
+    } else {
+      const qIdx = this.alertQueue.findIndex((a) => a.id === alertId);
+      if (qIdx >= 0) this.alertQueue.splice(qIdx, 1);
+    }
+
+    this.resolvedDecisions.set(alertId, {
+      decision,
+      replyText: cleanReply,
+      respondedAt: Date.now(),
+    });
+    if (waiter) {
+      this.pendingDecisions.delete(alertId);
+      waiter({ decision, replyText: cleanReply });
+    }
+
+    this.emitSnapshot();
+    return {
+      snapshot: this.getSnapshot(),
+      delivery,
+      targetAlert: target ? { ...target } : undefined,
+    };
   }
 
   public ingestActivityWebhook(
@@ -654,16 +1004,18 @@ export class AiMonitorService {
       agent: 'Axiom AI Monitor',
       model: 'live-test',
       status: 'waiting',
-      title: tr(lang, 'Ting-Ting! Có request AI mới', 'Ting-Ting! Incoming AI Request'),
+      actionable: true,
+      command: 'pnpm run build && pnpm test',
+      title: tr(lang, 'Ting-Ting! AI chờ bạn duyệt lệnh', 'Ting-Ting! AI Needs Approval'),
       message: tr(
         lang,
-        'AI đã xử lý xong tác vụ và đang chờ bạn kiểm tra',
-        'AI task completed and is awaiting your review',
+        'Bấm Cho phép / Từ chối hoặc gửi phản hồi ngay trên đảo',
+        'Approve, Deny, or reply right on the Dynamic Island',
       ),
       progress: 100,
       sound: true,
       flash: true,
-      ttlMs: 12_000,
+      ttlMs: 18_000,
     });
   }
 
@@ -672,9 +1024,23 @@ export class AiMonitorService {
     this.activeAlert.read = true;
     const inList = this.alerts.find((a) => a.id === this.activeAlert?.id);
     if (inList) inList.read = true;
-    this.activeAlert = null;
+    this.promoteNextQueuedAlert();
     this.emitSnapshot();
     return true;
+  }
+
+  public advanceActiveAlert(): AiMonitorSnapshot {
+    if (this.alertQueue.length === 0) {
+      return this.getSnapshot();
+    }
+    if (this.activeAlert) {
+      this.activeAlert.read = true;
+      const inList = this.alerts.find((a) => a.id === this.activeAlert?.id);
+      if (inList) inList.read = true;
+    }
+    this.promoteNextQueuedAlert();
+    this.emitSnapshot();
+    return this.getSnapshot();
   }
 
   public dismissAlert(id: string): AiMonitorSnapshot {
@@ -682,8 +1048,12 @@ export class AiMonitorService {
     if (idx >= 0) {
       this.alerts.splice(idx, 1);
     }
+    const qIdx = this.alertQueue.findIndex((a) => a.id === id);
+    if (qIdx >= 0) {
+      this.alertQueue.splice(qIdx, 1);
+    }
     if (this.activeAlert?.id === id) {
-      this.activeAlert = null;
+      this.promoteNextQueuedAlert();
     }
     this.emitSnapshot();
     return this.getSnapshot();
@@ -691,7 +1061,9 @@ export class AiMonitorService {
 
   public clearAlerts(): AiMonitorSnapshot {
     this.alerts.length = 0;
+    this.alertQueue.length = 0;
     this.activeAlert = null;
+    this.activeAlertShownAt = 0;
     this.emitSnapshot();
     return this.getSnapshot();
   }
@@ -719,6 +1091,20 @@ export class AiMonitorService {
     return this.getSnapshot();
   }
 
+  private promoteNextQueuedAlert(): void {
+    const next = this.alertQueue.shift() ?? null;
+    if (!next) {
+      this.activeAlert = null;
+      this.activeAlertShownAt = 0;
+      return;
+    }
+    const now = Date.now();
+    const ttl = next.status === 'waiting' || next.status === 'error' ? 14_000 : 9500;
+    next.expiresAt = now + ttl;
+    this.activeAlert = next;
+    this.activeAlertShownAt = now;
+  }
+
   private pushAlert(params: {
     agentId: string;
     agentName: string;
@@ -730,6 +1116,11 @@ export class AiMonitorService {
     progress?: number;
     sound: boolean;
     flash: boolean;
+    actionable?: boolean;
+    command?: string;
+    pid?: number;
+    appTarget?: string;
+    tabUrl?: string;
     ttlMs: number;
   }): AiAlertEvent {
     const now = Date.now();
@@ -745,16 +1136,40 @@ export class AiMonitorService {
       progress: params.progress,
       sound: params.sound,
       flash: params.flash,
+      actionable: params.actionable ?? params.status === 'waiting',
+      command: params.command,
+      pid: params.pid,
+      appTarget: params.appTarget,
+      tabUrl: params.tabUrl,
       createdAt: now,
       expiresAt: now + params.ttlMs,
       read: false,
     };
 
     this.alerts.unshift(alert);
-    if (this.alerts.length > 30) {
-      this.alerts.length = 30;
+    if (this.alerts.length > 40) {
+      this.alerts.length = 40;
     }
-    this.activeAlert = alert;
+
+    // Queueing logic: never drop rapid 2-3+ consecutive task alerts!
+    if (!this.activeAlert) {
+      this.activeAlert = alert;
+      this.activeAlertShownAt = now;
+    } else {
+      const isNewUrgent = alert.status === 'waiting' || alert.status === 'error';
+      const isCurUrgent = this.activeAlert.status === 'waiting' || this.activeAlert.status === 'error';
+      if (isNewUrgent && !isCurUrgent) {
+        // Put the less urgent alert back at the front of the queue and display the urgent one immediately
+        this.alertQueue.unshift(this.activeAlert);
+        this.activeAlert = alert;
+        this.activeAlertShownAt = now;
+      } else {
+        this.alertQueue.push(alert);
+      }
+      if (this.alertQueue.length > 16) {
+        this.alertQueue.length = 16;
+      }
+    }
 
     this.emitSnapshot();
     for (const listener of this.alertListeners) {
@@ -767,8 +1182,18 @@ export class AiMonitorService {
     const now = Date.now();
     let changed = false;
 
-    if (this.activeAlert?.expiresAt && this.activeAlert.expiresAt <= now) {
-      this.activeAlert = null;
+    if (this.activeAlert) {
+      const hasQueued = this.alertQueue.length > 0;
+      const curUrgent = this.activeAlert.status === 'waiting' || this.activeAlert.status === 'error';
+      // When multiple alerts are queued, auto-advance non-urgent alerts every 5.2s so every task is shown!
+      const shouldRotate = hasQueued && !curUrgent && now - this.activeAlertShownAt >= 5200;
+      const isExpired = Boolean(this.activeAlert.expiresAt && this.activeAlert.expiresAt <= now);
+      if (shouldRotate || isExpired) {
+        this.promoteNextQueuedAlert();
+        changed = true;
+      }
+    } else if (this.alertQueue.length > 0) {
+      this.promoteNextQueuedAlert();
       changed = true;
     }
 
@@ -790,6 +1215,27 @@ export class AiMonitorService {
     const sorted = [...this.webhookAgents.values()].sort((a, b) => b.updatedAt - a.updatedAt);
     for (let i = 16; i < sorted.length; i++) {
       this.webhookAgents.delete(sorted[i].id);
+    }
+  }
+
+  private async probeOpenAiCompatModels(port: number): Promise<string[]> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 380);
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/v1/models`, {
+        signal: controller.signal,
+      });
+      if (!res.ok) return [];
+      const data = (await res.json()) as { data?: Array<{ id?: string; name?: string }> };
+      if (!Array.isArray(data.data)) return [];
+      return data.data
+        .map((m) => String(m.id || m.name || '').trim())
+        .filter((n) => n.length > 0)
+        .slice(0, 4);
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -835,23 +1281,28 @@ export class AiMonitorService {
       return rows;
     }
 
-    const out = await runCmd('ps', ['-axo', 'pid=,rss=,comm=,args=']);
+    // Use `args=` only (not `comm=,args=`) because macOS `comm` includes full paths with spaces
+    // like `/Applications/LM Studio.app/Contents/MacOS/LM Studio`
+    const out = await runCmd('ps', ['-axo', 'pid=,rss=,args=']);
     if (!out) return [];
     const rows: RawProcessEntry[] = [];
     for (const line of out.split(/\r?\n/)) {
       const trimmed = line.trim();
       if (!trimmed) continue;
-      const match = trimmed.match(/^(\d+)\s+(\d+)\s+(\S+)\s*(.*)$/);
+      const match = trimmed.match(/^(\d+)\s+(\d+)\s+(.+)$/);
       if (!match) continue;
       const pid = Number.parseInt(match[1], 10);
       if (!pid || pid === process.pid) continue;
       const rssKb = Number.parseInt(match[2], 10) || 0;
-      const comm = match[3].split('/').pop() || match[3];
+      const cmdLine = match[3].trim();
+      const macAppMatch = cmdLine.match(/\/Contents\/MacOS\/([^/\s][^/]*?)(?:\s+--|\s+-|$)/);
+      const firstToken = cmdLine.split(/\s+/)[0] || cmdLine;
+      const imageName = (macAppMatch ? macAppMatch[1] : firstToken.split('/').pop() || firstToken).trim();
       rows.push({
-        imageName: comm,
+        imageName,
         pid,
         memoryMb: rssKb / 1024,
-        cmdLine: match[4] || comm,
+        cmdLine,
       });
     }
     return rows;
@@ -882,24 +1333,51 @@ export class AiMonitorService {
     }
 
     const out = await runCmd('lsof', ['-iTCP', '-sTCP:LISTEN', '-P', '-n']);
-    if (!out) return [];
-    const seen = new Set<string>();
-    const results: RawPortEntry[] = [];
-    for (const line of out.split(/\r?\n/).slice(1)) {
-      const cols = line.trim().split(/\s+/);
-      if (cols.length < 9) continue;
-      const pid = Number.parseInt(cols[1], 10);
-      if (!pid || pid === process.pid) continue;
-      const portMatch = cols[8].match(/:(\d+)$/);
-      if (!portMatch) continue;
-      const port = Number.parseInt(portMatch[1], 10);
-      if (!port) continue;
-      const key = `${port}:${pid}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      results.push({ port, pid });
+    if (out) {
+      const seen = new Set<string>();
+      const results: RawPortEntry[] = [];
+      for (const line of out.split(/\r?\n/).slice(1)) {
+        const cols = line.trim().split(/\s+/);
+        if (cols.length < 9) continue;
+        const pid = Number.parseInt(cols[1], 10);
+        if (!pid || pid === process.pid) continue;
+        const portMatch = cols[8].match(/:(\d+)$/);
+        if (!portMatch) continue;
+        const port = Number.parseInt(portMatch[1], 10);
+        if (!port) continue;
+        const key = `${port}:${pid}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        results.push({ port, pid });
+      }
+      return results;
     }
-    return results;
+
+    // Linux fallback when `lsof` is not preinstalled: use `ss -tlnp` (iproute2)
+    if (process.platform === 'linux') {
+      const ssOut = await runCmd('ss', ['-tlnp']);
+      if (!ssOut) return [];
+      const seen = new Set<string>();
+      const results: RawPortEntry[] = [];
+      for (const line of ssOut.split(/\r?\n/).slice(1)) {
+        const cols = line.trim().split(/\s+/);
+        if (cols.length < 5) continue;
+        const localAddr = cols[3];
+        const portMatch = localAddr.match(/:(\d+)$/);
+        const pidMatch = line.match(/pid=(\d+)/);
+        if (!portMatch || !pidMatch) continue;
+        const port = Number.parseInt(portMatch[1], 10);
+        const pid = Number.parseInt(pidMatch[1], 10);
+        if (!port || !pid || pid === process.pid) continue;
+        const key = `${port}:${pid}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        results.push({ port, pid });
+      }
+      return results;
+    }
+
+    return [];
   }
 
   private emitSnapshot(): void {

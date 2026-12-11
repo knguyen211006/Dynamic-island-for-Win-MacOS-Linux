@@ -1,11 +1,19 @@
 import type { IslandSettings, LifeDataState } from './types';
 
-export const OVERLAY_WIDTH = 860;
-export const OVERLAY_HEIGHT = 520;
+export const OVERLAY_WIDTH = 880;
+export const OVERLAY_HEIGHT = 524;
 
 export const DEFAULT_SETTINGS: IslandSettings = {
   language: 'vi',
   theme: 'cyan',
+  appearanceMode: 'dark',
+  displayStyle: 'pill',
+  visualizerTheme: 'equalizer',
+  islandSkin: 'none',
+  customSkinDataUrl: '',
+  hideFromCapture: false,
+  petType: 'puff',
+  clipboardSkipSecrets: true,
   position: 'center',
   scale: 1,
   glassOpacity: 0.94,
@@ -65,4 +73,13 @@ export const DEFAULT_LIFE_DATA: LifeDataState = {
   ],
   pinnedPhotos: [],
   wifiProfile: { ssid: '', password: '', security: 'WPA' },
+  waterGarden: {
+    goalMl: 2000,
+    cupMl: 250,
+    plantType: 'sprout',
+    logsByDate: {},
+    remindEnabled: true,
+    remindIntervalMin: 60,
+    lastDrinkAt: 0,
+  },
 };

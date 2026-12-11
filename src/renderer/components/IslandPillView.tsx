@@ -6,13 +6,20 @@ import {
   Bell,
   BellOff,
   BellRing,
+  Bluetooth,
   Bot,
   Calendar,
+  Check,
+  ChevronRight,
   Clock,
   CloudRain,
   Coffee,
+  Droplets,
+  ExternalLink,
   MicOff,
+  Square,
   Sun,
+  Video,
   Volume2,
   VolumeX,
   Wind,
@@ -21,6 +28,7 @@ import {
 import type {
   AiAgentSession,
   AiMonitorSnapshot,
+  BluetoothDeviceInfo,
   IslandMode,
   IslandSettings,
   LiveActivity,
@@ -32,6 +40,7 @@ import type {
 import { useI18n } from '../i18n/I18nContext';
 import { formatRate, formatTimer, getSoftboxToneLabel } from '../utils/formatters';
 import { AudioSpectrumCanvas } from './AudioSpectrumCanvas';
+import { IslandPet, type PetMood } from './IslandPet';
 import type { MultiTimerItem, SoftboxState } from './LifePanel';
 
 interface IslandPillViewProps {
@@ -67,8 +76,16 @@ interface IslandPillViewProps {
   timerRemaining: number;
   aiMonitor: AiMonitorSnapshot;
   busyAiAgent: AiAgentSession | null;
+  bluetooth: BluetoothDeviceInfo[];
+  petMood: PetMood;
+  waterPercent: number;
+  screenRecordingSecs: number;
+  onStopScreenRecording: () => void;
   onToggleAiBell: () => void;
   onDismissAiAlert: () => void;
+  onNextAiAlert: () => void;
+  onFocusAiAgent: (payload: { appTarget?: string; tabUrl?: string; pid?: number }) => void;
+  onRespondAiAlert: (alertId: string, decision: 'approved' | 'denied') => void;
   onOpenAiMonitor: () => void;
 }
 
@@ -105,8 +122,16 @@ export function IslandPillView({
   timerRemaining,
   aiMonitor,
   busyAiAgent,
+  bluetooth,
+  petMood,
+  waterPercent,
+  screenRecordingSecs,
+  onStopScreenRecording,
   onToggleAiBell,
   onDismissAiAlert,
+  onNextAiAlert,
+  onFocusAiAgent,
+  onRespondAiAlert,
   onOpenAiMonitor,
 }: IslandPillViewProps) {
   const { lang, t } = useI18n();
@@ -115,12 +140,23 @@ export function IslandPillView({
   ).length;
   const activeAiAlert = aiMonitor.activeAlert;
   const aiBellEnabled = settings.aiBellEnabled;
+  const firstBtWithBat = bluetooth.find((b) => b.batteryPercent !== null);
+  const isNotch = settings.displayStyle === 'notch';
 
   if (mode === 'idle') {
     return (
-      <div className="pill-row idle-row" title={lunarTooltip}>
+      <div className={`pill-row idle-row ${isNotch ? 'is-notch-bar' : ''}`} title={lunarTooltip}>
         <div className="pill-cluster">
-          <span className="live-dot pulse-accent" />
+          {settings.petType !== 'none' ? (
+            <IslandPet
+              type={settings.petType}
+              mood={petMood}
+              size={22}
+              title={t('Thú ảo Axiom — nhấn để cưng nựng!', 'Axiom Pet — click to pet!')}
+            />
+          ) : (
+            <span className="live-dot pulse-accent" />
+          )}
           <span className="pill-clock">{clockText}</span>
           {settings.showWeatherInIdle && weather && (
             <span className="pill-weather" title={`${weather.city}: ${weather.condition}`}>
@@ -150,6 +186,19 @@ export function IslandPillView({
           )}
           {telemetry?.micMuted === true && <MicOff size={11} className="accent-rose" />}
         </div>
+        {isNotch && (
+          <div className="pill-cluster notch-mid-strip">
+            {firstBtWithBat && (
+              <span className="notch-chip" title={firstBtWithBat.name}>
+                <Bluetooth size={10} className="accent-theme" />
+                {firstBtWithBat.name.slice(0, 10)} {firstBtWithBat.batteryPercent}%
+              </span>
+            )}
+            <span className="notch-chip" title={t('Tiến độ uống nước hôm nay', 'Daily hydration')}>
+              <Droplets size={10} className="accent-theme" /> {waterPercent}%
+            </span>
+          </div>
+        )}
         <div className="pill-cluster muted-cluster">
           <span className="pill-metric">CPU {telemetry?.cpuPercent ?? 0}%</span>
           {telemetry?.battery.hasBattery && (
@@ -180,6 +229,17 @@ export function IslandPillView({
             {t('Tắt', 'Dismiss')}
           </button>
         </div>
+      ) : screenRecordingSecs > 0 ? (
+        <div className="alarm-ring-row" onClick={(e) => e.stopPropagation()}>
+          <span className="rec-live-dot" />
+          <Video size={14} className="accent-rose" />
+          <strong className="compact-title">
+            {t('Đang quay màn hình', 'Recording Screen')} • {formatTimer(screenRecordingSecs)}
+          </strong>
+          <button type="button" className="mini-btn danger" onClick={onStopScreenRecording}>
+            <Square size={10} /> {t('Dừng & Lưu', 'Stop & Save')}
+          </button>
+        </div>
       ) : activeAiAlert ? (
         <div
           className="ai-alert-pill-row"
@@ -188,30 +248,94 @@ export function IslandPillView({
             onOpenAiMonitor();
           }}
         >
-          <span
-            className={`ai-bell-orb tone-${activeAiAlert.status}`}
-            title={
-              aiBellEnabled
-                ? t('Chuông thông báo đang reo', 'Notification bell active')
-                : t('Chuông thông báo đang tắt', 'Notification bell muted')
-            }
-          >
-            {aiBellEnabled ? (
-              <BellRing size={14} className="bell-ring-shake" />
-            ) : (
-              <BellOff size={13} className="accent-rose" />
-            )}
-          </span>
+          {settings.petType !== 'none' && activeAiAlert.status === 'done' ? (
+            <IslandPet type={settings.petType} mood="celebrate" size={26} interactive={false} />
+          ) : (
+            <span
+              className={`ai-bell-orb tone-${activeAiAlert.status}`}
+              title={
+                aiBellEnabled
+                  ? t('Chuông thông báo đang reo', 'Notification bell active')
+                  : t('Chuông thông báo đang tắt', 'Notification bell muted')
+              }
+            >
+              {aiBellEnabled ? (
+                <BellRing size={14} className="bell-ring-shake" />
+              ) : (
+                <BellOff size={13} className="accent-rose" />
+              )}
+            </span>
+          )}
           <div className="ai-alert-pill-text">
             <div className="ai-alert-pill-top">
               <span className="ai-pill-agent-tag">{activeAiAlert.agentName}</span>
+              {aiMonitor.queuedAlertCount > 0 && (
+                <span
+                  className="ai-queue-pill-badge"
+                  title={t(
+                    `Còn ${aiMonitor.queuedAlertCount} thông báo AI đang chờ trong hàng đợi`,
+                    `${aiMonitor.queuedAlertCount} more AI alerts queued`,
+                  )}
+                >
+                  +{aiMonitor.queuedAlertCount}
+                </span>
+              )}
               <strong className="compact-title">{activeAiAlert.title}</strong>
             </div>
-            <span className="ai-alert-pill-sub" title={activeAiAlert.message}>
-              {activeAiAlert.message}
+            <span className="ai-alert-pill-sub" title={activeAiAlert.command || activeAiAlert.message}>
+              {activeAiAlert.command ? `$ ${activeAiAlert.command}` : activeAiAlert.message}
             </span>
           </div>
           <div className="ai-alert-pill-actions" onClick={(e) => e.stopPropagation()}>
+            {(activeAiAlert.appTarget || activeAiAlert.tabUrl) && (
+              <button
+                type="button"
+                className="icon-chip accent-chip"
+                title={t(
+                  `Mở ${activeAiAlert.appTarget || 'cửa sổ AI'}`,
+                  `Jump to ${activeAiAlert.appTarget || 'AI window'}`,
+                )}
+                onClick={() =>
+                  onFocusAiAgent({
+                    appTarget: activeAiAlert.appTarget,
+                    tabUrl: activeAiAlert.tabUrl,
+                    pid: activeAiAlert.pid,
+                  })
+                }
+              >
+                <ExternalLink size={11} />
+              </button>
+            )}
+            {aiMonitor.queuedAlertCount > 0 && (
+              <button
+                type="button"
+                className="mini-btn amber-on"
+                title={t('Xem thông báo AI tiếp theo trong hàng đợi', 'Show next queued AI alert')}
+                onClick={onNextAiAlert}
+              >
+                <ChevronRight size={11} />
+              </button>
+            )}
+            {activeAiAlert.actionable && !activeAiAlert.decision && (
+              <>
+                <button
+                  type="button"
+                  className="ai-action-approve-btn"
+                  title={t('Cho phép chạy lệnh này', 'Approve')}
+                  onClick={() => onRespondAiAlert(activeAiAlert.id, 'approved')}
+                >
+                  <Check size={11} /> {t('Duyệt', 'Approve')}
+                </button>
+                <button
+                  type="button"
+                  className="ai-action-deny-btn"
+                  title={t('Từ chối', 'Deny')}
+                  onClick={() => onRespondAiAlert(activeAiAlert.id, 'denied')}
+                >
+                  <X size={11} />
+                </button>
+              </>
+            )}
             <button
               type="button"
               data-pill-bell-btn="1"
@@ -224,7 +348,9 @@ export function IslandPillView({
               onClick={onToggleAiBell}
             >
               {aiBellEnabled ? <BellOff size={11} /> : <Bell size={11} />}
-              <span>{aiBellEnabled ? t('Tắt chuông', 'Mute') : t('Bật chuông', 'Unmute')}</span>
+              {!activeAiAlert.actionable && (
+                <span>{aiBellEnabled ? t('Tắt chuông', 'Mute') : t('Bật chuông', 'Unmute')}</span>
+              )}
             </button>
             <button
               type="button"
@@ -290,7 +416,15 @@ export function IslandPillView({
                 {media.artworkUrl ? (
                   <img src={media.artworkUrl} alt="" className="compact-art-thumb" />
                 ) : (
-                  <AudioSpectrumCanvas active={true} realFft={realFft} bars={6} width={26} height={16} accent={accentPrimary} />
+                  <AudioSpectrumCanvas
+                    active={true}
+                    realFft={realFft}
+                    theme={settings.visualizerTheme}
+                    bars={6}
+                    width={26}
+                    height={16}
+                    accent={accentPrimary}
+                  />
                 )}
                 <span className="compact-title" title={activeLyricText || media.title}>
                   {settings.showLyricsInCompact && activeLyricText ? `♪ ${activeLyricText}` : media.title}
@@ -338,7 +472,15 @@ export function IslandPillView({
             {zenActive && <span className="zen-micro-badge">ZEN</span>}
             {!zenActive && caffeineActive && <Coffee size={11} className="accent-amber" />}
             {mediaActive && media.artworkUrl && (
-              <AudioSpectrumCanvas active={true} realFft={realFft} bars={5} width={22} height={15} accent={accentPrimary} />
+              <AudioSpectrumCanvas
+                active={true}
+                realFft={realFft}
+                theme={settings.visualizerTheme}
+                bars={5}
+                width={22}
+                height={15}
+                accent={accentPrimary}
+              />
             )}
             {nearestMultiTimer ? (
               <span className="compact-badge amber-badge">{formatTimer(nearestMultiTimer.remainingSec)}</span>
@@ -352,10 +494,14 @@ export function IslandPillView({
             ) : topActivity?.progress !== undefined ? (
               <span className="compact-badge theme-badge">{topActivity.progress}%</span>
             ) : busyAiAgent && !mediaActive ? (
-              <span className="compact-badge theme-badge">
+              <span className={`compact-badge ${busyAiAgent.status === 'waiting' ? 'amber-badge' : 'theme-badge'}`}>
                 {busyAiAgent.progress !== undefined
                   ? `${busyAiAgent.progress}%`
-                  : t('AI chạy', 'AI Live')}
+                  : busyAiAgent.status === 'waiting'
+                    ? t('Chờ duyệt', 'Waiting')
+                    : busyAiAgent.status === 'thinking'
+                      ? t('Đang xử lý', 'Thinking')
+                      : t('AI chạy', 'AI Live')}
               </span>
             ) : (
               <span className="compact-badge neutral-badge">{media.sourceApp || clockText}</span>

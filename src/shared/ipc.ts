@@ -50,11 +50,36 @@ export const IPC_CHANNELS = {
   LIFE_PICK_PHOTO: 'island:life-pick-photo',
   READ_CLIPBOARD_TEXT: 'island:read-clipboard-text',
 
-  // Clipboard
+  // Clipboard & Bookmarks
   CLIP_COPY_ITEM: 'island:clip-copy-item',
   CLIP_TOGGLE_PIN: 'island:clip-toggle-pin',
+  CLIP_SET_CATEGORY: 'island:clip-set-category',
   CLIP_REMOVE_ITEM: 'island:clip-remove-item',
   CLIP_CLEAR: 'island:clip-clear',
+  BOOKMARKS_PICK_ADD: 'island:bookmarks-pick-add',
+  BOOKMARKS_ADD_PATHS: 'island:bookmarks-add-paths',
+  BOOKMARKS_SET_FOLDER: 'island:bookmarks-set-folder',
+  BOOKMARKS_REMOVE: 'island:bookmarks-remove',
+  BOOKMARKS_OPEN: 'island:bookmarks-open',
+  BOOKMARKS_REVEAL: 'island:bookmarks-reveal',
+
+  // PDF & Office Offline Tools
+  PDF_PICK_FILES: 'island:pdf-pick-files',
+  PDF_IMAGES_TO_PDF: 'island:pdf-images-to-pdf',
+  PDF_MERGE: 'island:pdf-merge',
+  PDF_SPLIT: 'island:pdf-split',
+  PDF_REORDER_ROTATE: 'island:pdf-reorder-rotate',
+  PDF_OPTIMIZE: 'island:pdf-optimize',
+  PDF_OFFICE_TO_PDF: 'island:pdf-office-to-pdf',
+
+  // Screen Capture, Annotation, Floating Pin & Recorder
+  SCREEN_CAPTURE_DESKTOP: 'island:screen-capture-desktop',
+  SCREEN_LIST_SOURCES: 'island:screen-list-sources',
+  SCREEN_PREPARE_RECORDING: 'island:screen-prepare-recording',
+  SCREEN_SAVE_ANNOTATED: 'island:screen-save-annotated',
+  SCREEN_PIN_IMAGE: 'island:screen-pin-image',
+  SCREEN_SAVE_RECORDING: 'island:screen-save-recording',
+  SKIN_PICK_CUSTOM_IMAGE: 'island:skin-pick-custom-image',
 
   // Calendar & Weather
   CALENDAR_ADD_MEETING: 'island:calendar-add-meeting',
@@ -79,11 +104,21 @@ export const IPC_CHANNELS = {
   // AI Monitor & Alert Bell
   AI_REFRESH: 'island:ai-refresh',
   AI_TEST_REQUEST: 'island:ai-test-request',
+  AI_RESPOND_ALERT: 'island:ai-respond-alert',
   AI_DISMISS_ALERT: 'island:ai-dismiss-alert',
   AI_DISMISS_ACTIVE_ALERT: 'island:ai-dismiss-active-alert',
+  AI_NEXT_ALERT: 'island:ai-next-alert',
+  AI_FOCUS_AGENT: 'island:ai-focus-agent',
   AI_CLEAR_ALERTS: 'island:ai-clear-alerts',
   AI_MARK_ALL_READ: 'island:ai-mark-all-read',
   AI_REMOVE_AGENT: 'island:ai-remove-agent',
+
+  // Companion Extension, OS Helpers & CLI Hooks
+  COMPANION_GET_STATUS: 'island:companion-get-status',
+  COMPANION_OPEN_EXTENSION: 'island:companion-open-extension',
+  COMPANION_INSTALL_OS_TOOLS: 'island:companion-install-os-tools',
+  COMPANION_OPEN_AUDIO_SETTINGS: 'island:companion-open-audio-settings',
+  COMPANION_INSTALL_AI_HOOKS: 'island:companion-install-ai-hooks',
 
   // Activities & Window
   ACTIVITY_PUSH: 'island:activity-push',
@@ -110,6 +145,8 @@ export const IPC_CHANNELS = {
   ACTIVITIES_UPDATE: 'island:event-activities',
   SHELF_UPDATE: 'island:event-shelf',
   CLIPBOARD_UPDATE: 'island:event-clipboard',
+  BOOKMARKS_UPDATE: 'island:event-bookmarks',
+  QUICK_PASTE_SHORTCUT: 'island:event-quick-paste',
   LAN_SHARE_UPDATE: 'island:event-lan-share',
   PLUGINS_UPDATE: 'island:event-plugins',
   SETTINGS_UPDATE_EVENT: 'island:event-settings',

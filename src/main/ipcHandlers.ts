@@ -8,6 +8,8 @@ import { IPC_CHANNELS } from '../shared/ipc';
 import type {
   ActivityPayloadInput,
   AudioOutputDevice,
+  BookmarkFolder,
+  ClipboardCategory,
   IslandRect,
   IslandSettings,
   IslandStateSnapshot,
@@ -22,8 +24,10 @@ import type {
 import type { PlatformAdapter, VolumeState } from './platform';
 import type { ActivityQueueService } from './services/activityQueue';
 import type { AiMonitorService } from './services/aiMonitorService';
+import type { BookmarksService } from './services/bookmarksService';
 import type { CalendarService } from './services/calendarService';
 import type { ClipboardHistoryService } from './services/clipboardHistory';
+import type { CompanionService } from './services/companionService';
 import type { DevToolsService } from './services/devToolsService';
 import type { FileShelfService } from './services/fileShelf';
 import type { LanShareService } from './services/lanShareService';
@@ -31,7 +35,10 @@ import type { LifeActionsService } from './services/lifeActionsService';
 import type { LifeStoreService } from './services/lifeStore';
 import type { LyricsService } from './services/lyricsService';
 import type { NotebookService } from './services/notebookService';
+import type { PdfOfficeService } from './services/pdfOfficeService';
+import type { PinWindowManager } from './services/pinWindowManager';
 import type { PluginLoaderService } from './services/pluginLoader';
+import type { ScreenCaptureService } from './services/screenCaptureService';
 import type { SettingsStore } from './services/settingsStore';
 import type { SmartDropService } from './services/smartDropService';
 import type { VoiceMemoService } from './services/voiceMemoService';
@@ -55,6 +62,11 @@ export interface IpcHandlerContext {
   aiMonitor: AiMonitorService;
   fileShelf: FileShelfService;
   clipboardHistory: ClipboardHistoryService;
+  companionService: CompanionService;
+  bookmarksService: BookmarksService;
+  pdfOfficeService: PdfOfficeService;
+  pinWindowManager: PinWindowManager;
+  screenCaptureService: ScreenCaptureService;
   notebookService: NotebookService;
   voiceMemoService: VoiceMemoService;
   lifeStore: LifeStoreService;
@@ -87,6 +99,11 @@ export function registerIpcHandlers(ctx: IpcHandlerContext): void {
     aiMonitor,
     fileShelf,
     clipboardHistory,
+    companionService,
+    bookmarksService,
+    pdfOfficeService,
+    pinWindowManager,
+    screenCaptureService,
     notebookService,
     voiceMemoService,
     lifeStore,
@@ -104,6 +121,56 @@ export function registerIpcHandlers(ctx: IpcHandlerContext): void {
   } = ctx;
 
   const lang = () => resolveLanguage(settingsStore.get().language, app.getLocale());
+
+  const openDialog = (opts: Electron.OpenDialogOptions) => {
+    const win = windowManager.browserWindow;
+    return win && !win.isDestroyed() ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts);
+  };
+
+  const saveDialog = (opts: Electron.SaveDialogOptions) => {
+    const win = windowManager.browserWindow;
+    return win && !win.isDestroyed() ? dialog.showSaveDialog(win, opts) : dialog.showSaveDialog(opts);
+  };
+
+  const loadCompressedImageDataUrl = async (
+    filePath: string,
+    maxWidth: number,
+    quality: number,
+  ): Promise<string | null> => {
+    const ext = path.extname(filePath).toLowerCase();
+    // Preserve animated GIFs as-is if small enough
+    if (ext === '.gif') {
+      return smartDropService.readImageAsDataUrl(filePath);
+    }
+    try {
+      const img = nativeImage.createFromPath(filePath);
+      if (!img.isEmpty()) {
+        const size = img.getSize();
+        const resized =
+          size.width > maxWidth ? img.resize({ width: maxWidth, quality: 'good' }) : img;
+        const jpegBuf = resized.toJPEG(quality);
+        if (jpegBuf.length > 0) {
+          return `data:image/jpeg;base64,${jpegBuf.toString('base64')}`;
+        }
+      }
+    } catch {
+      // Fallback to raw data URL reader below
+    }
+    return smartDropService.readImageAsDataUrl(filePath);
+  };
+
+  const notifyPdfResult = (res: { ok: boolean; message: string }) => {
+    const l = lang();
+    activityQueue.push({
+      id: `pdf-tool-${Date.now()}`,
+      title: res.ok ? tr(l, 'Hoàn tất xử lý PDF', 'PDF Tool Complete') : tr(l, 'Xử lý PDF thất bại', 'PDF Tool Failed'),
+      subtitle: res.message,
+      source: 'PDF',
+      severity: res.ok ? 'success' : 'warning',
+      priority: 82,
+      ttlMs: 5500,
+    });
+  };
 
   // --- Initial State & Media / Audio / Power ---
   ipcMain.handle(IPC_CHANNELS.GET_INITIAL_STATE, () => ctx.getInitialSnapshot());
@@ -389,8 +456,18 @@ export function registerIpcHandlers(ctx: IpcHandlerContext): void {
   );
   ipcMain.handle(
     IPC_CHANNELS.NOTES_UPDATE,
-    (_evt, payload: { id: string; title?: string; content?: string }) =>
-      notebookService.update(payload.id, { title: payload.title, content: payload.content }),
+    (
+      _evt,
+      payload: {
+        id: string;
+        title?: string;
+        content?: string;
+        images?: string[];
+        reminderAt?: number | null;
+        dailyReminderTime?: string | null;
+        lastReminderFiredDate?: string;
+      },
+    ) => notebookService.update(payload.id, payload),
   );
   ipcMain.handle(IPC_CHANNELS.NOTES_TOGGLE_PIN, (_evt, id: string) =>
     notebookService.togglePin(String(id)),
@@ -401,7 +478,7 @@ export function registerIpcHandlers(ctx: IpcHandlerContext): void {
   ipcMain.handle(IPC_CHANNELS.NOTES_EXPORT_MD, async (_evt, note: NotebookEntry) => {
     return windowManager.withBlurSuppressed(async () => {
       const safeName = (note.title || 'axiom-note').replace(/[<>:"/\\|?*]/g, '_');
-      const res = await dialog.showSaveDialog({
+      const res = await saveDialog({
         defaultPath: path.join(app.getPath('desktop'), `${safeName}.md`),
         filters: [{ name: 'Markdown', extensions: ['md'] }],
       });
@@ -463,29 +540,232 @@ export function registerIpcHandlers(ctx: IpcHandlerContext): void {
   ipcMain.handle(IPC_CHANNELS.LIFE_PICK_PHOTO, async () => {
     const l = lang();
     return windowManager.withBlurSuppressed(async () => {
-      const res = await dialog.showOpenDialog({
+      const res = await openDialog({
         properties: ['openFile'],
         filters: [{ name: tr(l, 'Hình ảnh', 'Images'), extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }],
       });
       if (res.canceled || res.filePaths.length === 0) return null;
       const chosen = res.filePaths[0];
-      const dataUrl = await smartDropService.readImageAsDataUrl(chosen);
+      const dataUrl = await loadCompressedImageDataUrl(chosen, 1200, 85);
       if (!dataUrl) return null;
       return { label: path.basename(chosen), dataUrl };
     });
   });
 
-  // --- Clipboard, Calendar & Weather ---
+  // --- Clipboard, Bookmarks, PDF/Office, Screen Studio, Calendar & Weather ---
   ipcMain.handle(IPC_CHANNELS.CLIP_COPY_ITEM, (_evt, id: string) =>
     clipboardHistory.copyItem(String(id)),
   );
   ipcMain.handle(IPC_CHANNELS.CLIP_TOGGLE_PIN, (_evt, id: string) =>
     clipboardHistory.togglePin(String(id)),
   );
+  ipcMain.handle(
+    IPC_CHANNELS.CLIP_SET_CATEGORY,
+    (_evt, payload: { id: string; category: Exclude<ClipboardCategory, 'all'> }) =>
+      clipboardHistory.setCategory(String(payload.id), payload.category),
+  );
   ipcMain.handle(IPC_CHANNELS.CLIP_REMOVE_ITEM, (_evt, id: string) =>
     clipboardHistory.remove(String(id)),
   );
   ipcMain.handle(IPC_CHANNELS.CLIP_CLEAR, () => clipboardHistory.clearUnpinned());
+
+  ipcMain.handle(
+    IPC_CHANNELS.BOOKMARKS_PICK_ADD,
+    async (_evt, payload: { type: 'file' | 'folder'; folder: BookmarkFolder }) => {
+      return windowManager.withBlurSuppressed(async () => {
+        const res = await openDialog({
+          properties:
+            payload?.type === 'folder'
+              ? ['openDirectory', 'multiSelections']
+              : ['openFile', 'multiSelections'],
+        });
+        if (res.canceled || res.filePaths.length === 0) return bookmarksService.list();
+        return bookmarksService.addPaths(res.filePaths, payload?.folder ?? 'general');
+      });
+    },
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.BOOKMARKS_ADD_PATHS,
+    (_evt, payload: { paths: string[]; folder?: BookmarkFolder }) =>
+      bookmarksService.addPaths(Array.isArray(payload?.paths) ? payload.paths : [], payload?.folder ?? 'general'),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.BOOKMARKS_SET_FOLDER,
+    (_evt, payload: { id: string; folder: BookmarkFolder }) =>
+      bookmarksService.setFolder(String(payload.id), payload.folder),
+  );
+  ipcMain.handle(IPC_CHANNELS.BOOKMARKS_REMOVE, (_evt, id: string) =>
+    bookmarksService.remove(String(id)),
+  );
+  ipcMain.handle(IPC_CHANNELS.BOOKMARKS_OPEN, (_evt, targetPath: string) =>
+    bookmarksService.open(String(targetPath)),
+  );
+  ipcMain.handle(IPC_CHANNELS.BOOKMARKS_REVEAL, (_evt, targetPath: string) =>
+    bookmarksService.reveal(String(targetPath)),
+  );
+
+  // Offline PDF & Office Tools
+  ipcMain.handle(
+    IPC_CHANNELS.PDF_PICK_FILES,
+    async (_evt, kind: 'images' | 'pdf' | 'pdfs' | 'office') => {
+      const l = lang();
+      return windowManager.withBlurSuppressed(async () => {
+        const filters =
+          kind === 'images'
+            ? [{ name: tr(l, 'Hình ảnh', 'Images'), extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }]
+            : kind === 'office'
+              ? [{ name: 'Office', extensions: ['docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'rtf'] }]
+              : [{ name: 'PDF', extensions: ['pdf'] }];
+        const multi = kind === 'images' || kind === 'pdfs';
+        const res = await openDialog({
+          properties: multi ? ['openFile', 'multiSelections'] : ['openFile'],
+          filters,
+        });
+        return res.canceled ? [] : res.filePaths;
+      });
+    },
+  );
+  ipcMain.handle(IPC_CHANNELS.PDF_IMAGES_TO_PDF, async (_evt, paths: string[]) => {
+    const res = await pdfOfficeService.imagesToPdf(paths, lang());
+    if (res.ok && res.outputPaths?.length) {
+      await fileShelf.addPaths(res.outputPaths);
+      shell.showItemInFolder(res.outputPaths[0]);
+    }
+    notifyPdfResult(res);
+    return res;
+  });
+  ipcMain.handle(IPC_CHANNELS.PDF_MERGE, async (_evt, paths: string[]) => {
+    const res = await pdfOfficeService.mergePdfs(paths, lang());
+    if (res.ok && res.outputPaths?.length) {
+      await fileShelf.addPaths(res.outputPaths);
+      shell.showItemInFolder(res.outputPaths[0]);
+    }
+    notifyPdfResult(res);
+    return res;
+  });
+  ipcMain.handle(
+    IPC_CHANNELS.PDF_SPLIT,
+    async (_evt, payload: { pdfPath: string; rangeExpr: string }) => {
+      const res = await pdfOfficeService.splitPdf(payload.pdfPath, payload.rangeExpr ?? '', lang());
+      if (res.ok && res.outputPaths?.length) {
+        await fileShelf.addPaths(res.outputPaths.slice(0, 6));
+        shell.showItemInFolder(res.outputPaths[0]);
+      }
+      notifyPdfResult(res);
+      return res;
+    },
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.PDF_REORDER_ROTATE,
+    async (_evt, payload: { pdfPath: string; pageOrderExpr: string; rotateDeg: number }) => {
+      const res = await pdfOfficeService.reorderRotatePdf(
+        payload.pdfPath,
+        payload.pageOrderExpr ?? 'all',
+        Number(payload.rotateDeg) || 0,
+        lang(),
+      );
+      if (res.ok && res.outputPaths?.length) {
+        await fileShelf.addPaths(res.outputPaths);
+        shell.showItemInFolder(res.outputPaths[0]);
+      }
+      notifyPdfResult(res);
+      return res;
+    },
+  );
+  ipcMain.handle(IPC_CHANNELS.PDF_OPTIMIZE, async (_evt, pdfPath: string) => {
+    const res = await pdfOfficeService.optimizePdf(String(pdfPath), lang());
+    if (res.ok && res.outputPaths?.length) {
+      await fileShelf.addPaths(res.outputPaths);
+      shell.showItemInFolder(res.outputPaths[0]);
+    }
+    notifyPdfResult(res);
+    return res;
+  });
+  ipcMain.handle(IPC_CHANNELS.PDF_OFFICE_TO_PDF, async (_evt, officePath: string) => {
+    const res = await pdfOfficeService.officeToPdf(String(officePath), lang());
+    if (res.ok && res.outputPaths?.length) {
+      await fileShelf.addPaths(res.outputPaths);
+      shell.showItemInFolder(res.outputPaths[0]);
+    }
+    notifyPdfResult(res);
+    return res;
+  });
+
+  // Screen Capture, Annotate, Floating Pin & Recording
+  ipcMain.handle(IPC_CHANNELS.SCREEN_CAPTURE_DESKTOP, async () => {
+    return windowManager.withBlurSuppressed(async () => {
+      const win = windowManager.browserWindow;
+      const wasVisible = Boolean(win && !win.isDestroyed() && win.isVisible());
+      if (wasVisible && win) {
+        win.hide();
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      try {
+        return await screenCaptureService.capturePrimaryDesktop();
+      } finally {
+        if (wasVisible && win && !win.isDestroyed()) {
+          win.show();
+          win.focus();
+        }
+      }
+    });
+  });
+  ipcMain.handle(IPC_CHANNELS.SCREEN_LIST_SOURCES, () =>
+    screenCaptureService.listScreenSources(),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.SCREEN_PREPARE_RECORDING,
+    (_evt, payload: { sourceId: string; withSystemAudio: boolean }) =>
+      screenCaptureService.prepareRecordingSource(
+        String(payload?.sourceId ?? ''),
+        Boolean(payload?.withSystemAudio),
+      ),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.SCREEN_SAVE_ANNOTATED,
+    async (_evt, payload: { dataUrl: string; copyToClipboard?: boolean; saveToDesktop?: boolean }) => {
+      const res = await screenCaptureService.saveAnnotatedImage(payload.dataUrl, payload);
+      if (res.savedPath) {
+        await fileShelf.addPaths([res.savedPath]);
+        shell.showItemInFolder(res.savedPath);
+      }
+      return res;
+    },
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.SCREEN_PIN_IMAGE,
+    (_evt, payload: { dataUrl: string; title?: string }) =>
+      pinWindowManager.pinImage(
+        payload.dataUrl,
+        payload.title || 'Axiom Pin',
+        settingsStore.get().hideFromCapture,
+      ),
+  );
+  ipcMain.handle(
+    IPC_CHANNELS.SCREEN_SAVE_RECORDING,
+    async (_evt, payload: { base64Video: string; ext?: 'mp4' | 'webm' }) => {
+      const saved = await screenCaptureService.saveRecording(payload.base64Video, payload.ext);
+      if (saved) {
+        await fileShelf.addPaths([saved]);
+        shell.showItemInFolder(saved);
+      }
+      return saved;
+    },
+  );
+  ipcMain.handle(IPC_CHANNELS.SKIN_PICK_CUSTOM_IMAGE, async () => {
+    const l = lang();
+    return windowManager.withBlurSuppressed(async () => {
+      const res = await openDialog({
+        properties: ['openFile'],
+        filters: [{ name: tr(l, 'Ảnh nền đảo', 'Island Skin Image'), extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+      });
+      if (res.canceled || res.filePaths.length === 0) return null;
+      const dataUrl = await loadCompressedImageDataUrl(res.filePaths[0], 960, 82);
+      if (!dataUrl) return null;
+      await settingsStore.update({ islandSkin: 'custom', customSkinDataUrl: dataUrl });
+      return dataUrl;
+    });
+  });
 
   ipcMain.handle(
     IPC_CHANNELS.CALENDAR_ADD_MEETING,
@@ -563,7 +843,7 @@ export function registerIpcHandlers(ctx: IpcHandlerContext): void {
 
   ipcMain.handle(IPC_CHANNELS.SETTINGS_EXPORT_JSON, async () => {
     return windowManager.withBlurSuppressed(async () => {
-      const res = await dialog.showSaveDialog({
+      const res = await saveDialog({
         defaultPath: path.join(app.getPath('desktop'), 'axiom-island-backup.json'),
         filters: [{ name: 'JSON', extensions: ['json'] }],
       });
@@ -582,7 +862,7 @@ export function registerIpcHandlers(ctx: IpcHandlerContext): void {
 
   ipcMain.handle(IPC_CHANNELS.SETTINGS_IMPORT_JSON, async () => {
     return windowManager.withBlurSuppressed(async () => {
-      const res = await dialog.showOpenDialog({
+      const res = await openDialog({
         properties: ['openFile'],
         filters: [{ name: 'JSON', extensions: ['json'] }],
       });
@@ -619,14 +899,74 @@ export function registerIpcHandlers(ctx: IpcHandlerContext): void {
   // --- AI Monitor & Alert Bell ---
   ipcMain.handle(IPC_CHANNELS.AI_REFRESH, () => aiMonitor.scanNow());
   ipcMain.handle(IPC_CHANNELS.AI_TEST_REQUEST, () => aiMonitor.triggerTestRequest());
+  ipcMain.handle(
+    IPC_CHANNELS.AI_RESPOND_ALERT,
+    async (
+      _evt,
+      payload: { alertId: string; decision: 'approved' | 'denied' | 'replied'; replyText?: string },
+    ) => {
+      const cleanText = payload.replyText?.trim();
+      if (cleanText) {
+        clipboard.writeText(cleanText);
+      }
+      const res = aiMonitor.respondToAlert(
+        String(payload.alertId),
+        payload.decision,
+        payload.replyText,
+      );
+      let finalDelivery: 'webhook' | 'web-ai' | 'clipboard-focused' | 'clipboard' = res.delivery;
+      if (res.delivery === 'clipboard' && res.targetAlert) {
+        const targetApp = res.targetAlert.appTarget || res.targetAlert.agentName;
+        const focused = adapter.focusMediaSource
+          ? await adapter.focusMediaSource(targetApp, res.targetAlert.agentName, res.targetAlert.pid)
+          : false;
+        if (focused) {
+          finalDelivery = 'clipboard-focused';
+        }
+      }
+      return { snapshot: res.snapshot, delivery: finalDelivery };
+    },
+  );
   ipcMain.handle(IPC_CHANNELS.AI_DISMISS_ALERT, (_evt, id: string) =>
     aiMonitor.dismissAlert(String(id)),
   );
   ipcMain.handle(IPC_CHANNELS.AI_DISMISS_ACTIVE_ALERT, () => aiMonitor.dismissActiveAlert());
+  ipcMain.handle(IPC_CHANNELS.AI_NEXT_ALERT, () => aiMonitor.advanceActiveAlert());
+  ipcMain.handle(
+    IPC_CHANNELS.AI_FOCUS_AGENT,
+    async (_evt, payload: { appTarget?: string; tabUrl?: string; pid?: number }) => {
+      const target = String(payload?.appTarget || '').trim();
+      const pid = typeof payload?.pid === 'number' && payload.pid > 0 ? payload.pid : undefined;
+      if ((target || pid) && adapter.focusMediaSource) {
+        const focused = await adapter.focusMediaSource(target, target, pid);
+        if (focused) return true;
+      }
+      if (payload?.tabUrl && /^https?:\/\//i.test(payload.tabUrl)) {
+        await shell.openExternal(payload.tabUrl);
+        return true;
+      }
+      return false;
+    },
+  );
   ipcMain.handle(IPC_CHANNELS.AI_CLEAR_ALERTS, () => aiMonitor.clearAlerts());
   ipcMain.handle(IPC_CHANNELS.AI_MARK_ALL_READ, () => aiMonitor.markAllRead());
   ipcMain.handle(IPC_CHANNELS.AI_REMOVE_AGENT, (_evt, id: string) =>
     aiMonitor.removeWebhookAgent(String(id)),
+  );
+
+  // --- Companion Extension, OS Helpers & CLI Hooks ---
+  ipcMain.handle(IPC_CHANNELS.COMPANION_GET_STATUS, () => companionService.getStatus());
+  ipcMain.handle(IPC_CHANNELS.COMPANION_OPEN_EXTENSION, () =>
+    companionService.extractAndOpenExtensionFolder(),
+  );
+  ipcMain.handle(IPC_CHANNELS.COMPANION_INSTALL_OS_TOOLS, () =>
+    companionService.installRecommendedOsTools(),
+  );
+  ipcMain.handle(IPC_CHANNELS.COMPANION_OPEN_AUDIO_SETTINGS, () =>
+    companionService.openAudioCaptureSettings(),
+  );
+  ipcMain.handle(IPC_CHANNELS.COMPANION_INSTALL_AI_HOOKS, () =>
+    companionService.installAiCliHooks(),
   );
 
   // --- Activities, Displays & Window Shape / Pointer ---

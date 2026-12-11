@@ -274,7 +274,7 @@ body,
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 13px 15px 13px;
+  padding: 13px 13px 13px;
   contain: layout style;
   will-change: opacity, transform;
   animation: surfaceFade 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -313,9 +313,9 @@ body,
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
-  padding: 4.5px 6px;
+  padding: 4.5px 5px;
   border-radius: 999px;
-  font-size: 10.3px;
+  font-size: 10.2px;
   font-weight: 550;
   white-space: nowrap;
   flex-shrink: 0;
@@ -352,7 +352,8 @@ body,
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
+  flex-shrink: 0;
 }
 
 .icon-chip {
@@ -2082,9 +2083,10 @@ body,
   height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   overflow-y: auto;
+  padding-right: 4px;
   min-height: 0;
 }
 

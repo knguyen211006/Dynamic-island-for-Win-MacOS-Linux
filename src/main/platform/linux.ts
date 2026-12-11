@@ -37,6 +37,14 @@ export class LinuxAdapter implements PlatformAdapter {
   private batteryPath: string | null | undefined = undefined;
   private backlightPath: string | null | undefined = undefined;
   private audioBackend: 'wpctl' | 'pactl' | 'none' = 'none';
+  private hasPlayerctl = false;
+  private hasBluetoothctl = false;
+  private hasBrightnessctl = false;
+  private isWayland = false;
+  private lastBattery: BatteryTelemetry = { hasBattery: false, percent: 100, charging: true };
+  private lastBatteryPoll = 0;
+  private lastBrightness: number | null = null;
+  private lastBrightnessPoll = 0;
   private lastArtKey = '';
   private lastArtDataUrl: string | undefined = undefined;
   private prevRx = 0;
@@ -44,14 +52,21 @@ export class LinuxAdapter implements PlatformAdapter {
   private prevNetTs = 0;
 
   public async init(): Promise<void> {
-    const hasWpctl = (await runCmd('which', ['wpctl'])) !== null;
-    if (hasWpctl) {
-      this.audioBackend = 'wpctl';
-    } else {
-      const hasPactl = (await runCmd('which', ['pactl'])) !== null;
-      this.audioBackend = hasPactl ? 'pactl' : 'none';
-    }
-    this.batteryPath = await this.discoverSysfsDir('/sys/class/power_supply', /^BAT\d+$/i);
+    this.isWayland = Boolean(
+      process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE?.toLowerCase() === 'wayland',
+    );
+    const [hasWpctl, hasPactl, hasPlayer, hasBt, hasBright] = await Promise.all([
+      runCmd('which', ['wpctl']),
+      runCmd('which', ['pactl']),
+      runCmd('which', ['playerctl']),
+      runCmd('which', ['bluetoothctl']),
+      runCmd('which', ['brightnessctl']),
+    ]);
+    this.audioBackend = hasWpctl !== null ? 'wpctl' : hasPactl !== null ? 'pactl' : 'none';
+    this.hasPlayerctl = hasPlayer !== null;
+    this.hasBluetoothctl = hasBt !== null;
+    this.hasBrightnessctl = hasBright !== null;
+    this.batteryPath = await this.discoverSysfsDir('/sys/class/power_supply', /^(BAT\d+|macsmc-battery)$/i);
     this.backlightPath = await this.discoverSysfsDir('/sys/class/backlight', /.+/);
     await this.getNetworkSpeed();
   }
@@ -98,6 +113,7 @@ export class LinuxAdapter implements PlatformAdapter {
   }
 
   public async getMediaTrack(): Promise<MediaTrackInfo> {
+    if (!this.hasPlayerctl) return emptyMediaTrack();
     const out = await runCmd('playerctl', [
       'metadata',
       '--format',
@@ -125,17 +141,30 @@ export class LinuxAdapter implements PlatformAdapter {
     };
   }
 
-  public async focusMediaSource(sourceApp: string, trackTitle: string): Promise<boolean> {
-    const query = trackTitle.trim().slice(0, 24) || sourceApp.trim();
-    if (!query) return false;
-    const wm = await runCmd('wmctrl', ['-a', query]);
-    if (wm !== null) return true;
-    if (sourceApp.trim()) {
-      const wmApp = await runCmd('wmctrl', ['-a', sourceApp.trim()]);
-      if (wmApp !== null) return true;
+  public async focusMediaSource(
+    sourceApp: string,
+    trackTitle: string,
+    _targetPid?: number,
+  ): Promise<boolean> {
+    const low = sourceApp.toLowerCase();
+    const candidates: string[] = [];
+    if (trackTitle.trim()) candidates.push(trackTitle.trim().slice(0, 24));
+    if (sourceApp.trim()) candidates.push(sourceApp.trim());
+    if (low.includes('codex') || low.includes('claude') || low.includes('gemini')) {
+      candidates.push('Visual Studio Code', 'Cursor', 'Antigravity', 'Terminal', 'Konsole', 'Alacritty', 'Kitty');
+    } else if (low.includes('vscode') || low.includes('copilot') || low.includes('cline') || low.includes('roo')) {
+      candidates.push('Visual Studio Code', 'Code', 'Cursor');
+    } else if (low.includes('chatgpt')) {
+      candidates.push('ChatGPT', 'Chrome', 'Firefox', 'Brave');
     }
-    const xdo = await runCmd('xdotool', ['search', '--name', query, 'windowactivate']);
-    return xdo !== null;
+
+    for (const q of [...new Set(candidates)]) {
+      const wm = await runCmd('wmctrl', ['-a', q]);
+      if (wm !== null) return true;
+      const xdo = await runCmd('xdotool', ['search', '--name', q, 'windowactivate']);
+      if (xdo !== null) return true;
+    }
+    return false;
   }
 
   public async sendMediaCommand(command: MediaControlCommand): Promise<boolean> {
@@ -150,11 +179,17 @@ export class LinuxAdapter implements PlatformAdapter {
   }
 
   public async getBattery(): Promise<BatteryTelemetry> {
+    const now = Date.now();
+    if (this.lastBatteryPoll > 0 && now - this.lastBatteryPoll < 12_000) {
+      return this.lastBattery;
+    }
+    this.lastBatteryPoll = now;
     if (this.batteryPath === undefined) {
-      this.batteryPath = await this.discoverSysfsDir('/sys/class/power_supply', /^BAT\d+$/i);
+      this.batteryPath = await this.discoverSysfsDir('/sys/class/power_supply', /^(BAT\d+|macsmc-battery)$/i);
     }
     if (!this.batteryPath) {
-      return { hasBattery: false, percent: 100, charging: true };
+      this.lastBattery = { hasBattery: false, percent: 100, charging: true };
+      return this.lastBattery;
     }
     try {
       const [capStr, statusStr] = await Promise.all([
@@ -163,9 +198,11 @@ export class LinuxAdapter implements PlatformAdapter {
       ]);
       const percent = Math.min(100, Math.max(0, Number.parseInt(capStr.trim(), 10) || 0));
       const charging = /charging|full/i.test(statusStr) && !/discharging/i.test(statusStr);
-      return { hasBattery: true, percent, charging };
+      this.lastBattery = { hasBattery: true, percent, charging };
+      return this.lastBattery;
     } catch {
-      return { hasBattery: false, percent: 100, charging: true };
+      this.lastBattery = { hasBattery: false, percent: 100, charging: true };
+      return this.lastBattery;
     }
   }
 
@@ -240,6 +277,11 @@ export class LinuxAdapter implements PlatformAdapter {
 
   public async getBrightness(): Promise<number | null> {
     if (!this.backlightPath) return null;
+    const now = Date.now();
+    if (this.lastBrightnessPoll > 0 && now - this.lastBrightnessPoll < 15_000) {
+      return this.lastBrightness;
+    }
+    this.lastBrightnessPoll = now;
     try {
       const [curStr, maxStr] = await Promise.all([
         fs.readFile(path.join(this.backlightPath, 'brightness'), 'utf8'),
@@ -247,17 +289,24 @@ export class LinuxAdapter implements PlatformAdapter {
       ]);
       const cur = Number.parseInt(curStr.trim(), 10);
       const max = Number.parseInt(maxStr.trim(), 10);
-      if (!max || Number.isNaN(cur)) return null;
-      return Math.min(100, Math.max(0, Math.round((cur / max) * 100)));
+      if (!max || Number.isNaN(cur)) return this.lastBrightness;
+      this.lastBrightness = Math.min(100, Math.max(0, Math.round((cur / max) * 100)));
+      return this.lastBrightness;
     } catch {
-      return null;
+      return this.lastBrightness;
     }
   }
 
   public async setBrightness(percent: number): Promise<number | null> {
+    if (!this.hasBrightnessctl) return null;
     const clamped = Math.max(5, Math.min(100, Math.round(percent)));
     const res = await runCmd('brightnessctl', ['set', `${clamped}%`]);
-    return res !== null ? clamped : null;
+    if (res !== null) {
+      this.lastBrightness = clamped;
+      this.lastBrightnessPoll = Date.now();
+      return clamped;
+    }
+    return null;
   }
 
   public async getNetworkSpeed(): Promise<NetworkThroughput> {
@@ -294,6 +343,7 @@ export class LinuxAdapter implements PlatformAdapter {
   }
 
   public async isFullscreenAppActive(): Promise<boolean> {
+    if (this.isWayland) return false;
     const active = await runCmd('xprop', ['-root', '_NET_ACTIVE_WINDOW']);
     const match = active?.match(/0x[0-9a-f]+/i);
     if (!match) return false;
@@ -306,24 +356,59 @@ export class LinuxAdapter implements PlatformAdapter {
       runCmd('pactl', ['list', 'short', 'sinks']),
       runCmd('pactl', ['get-default-sink']),
     ]);
-    if (!sinksRaw) return [];
-    return sinksRaw
-      .split(/\r?\n/)
-      .map((line) => line.split('\t'))
-      .filter((cols) => cols.length >= 2)
-      .map((cols) => ({
-        id: cols[1].trim(),
-        name: cols[1].trim().replace(/^alsa_output\./, '').replace(/\./g, ' '),
-        isDefault: cols[1].trim() === defRaw,
-      }));
+    if (sinksRaw) {
+      return sinksRaw
+        .split(/\r?\n/)
+        .map((line) => line.split('\t'))
+        .filter((cols) => cols.length >= 2)
+        .map((cols) => ({
+          id: cols[1].trim(),
+          name: cols[1].trim().replace(/^alsa_output\./, '').replace(/\./g, ' '),
+          isDefault: cols[1].trim() === defRaw,
+        }));
+    }
+
+    // Pure PipeWire fallback when pipewire-pulse / pactl is not installed
+    if (this.audioBackend === 'wpctl') {
+      const status = await runCmd('wpctl', ['status']);
+      if (!status) return [];
+      const out: AudioOutputDevice[] = [];
+      let inSinks = false;
+      for (const line of status.split(/\r?\n/)) {
+        if (/Sinks:/i.test(line)) {
+          inSinks = true;
+          continue;
+        }
+        if (inSinks && /^\s*[├└│]*\s*(Sources|Filters|Streams|Video):/i.test(line)) {
+          break;
+        }
+        if (!inSinks) continue;
+        const m = line.match(/(\*)?\s*(\d+)\.\s+(.+?)(?:\s+\[vol:|$)/);
+        if (m) {
+          out.push({
+            id: `wpctl:${m[2]}`,
+            name: m[3].trim(),
+            isDefault: Boolean(m[1]),
+          });
+        }
+      }
+      return out;
+    }
+
+    return [];
   }
 
   public async setAudioOutput(deviceId: string): Promise<AudioOutputDevice[]> {
-    await runCmd('pactl', ['set-default-sink', deviceId]);
+    if (deviceId.startsWith('wpctl:')) {
+      await runCmd('wpctl', ['set-default', deviceId.slice('wpctl:'.length)]);
+    } else {
+      await runCmd('pactl', ['set-default-sink', deviceId]);
+    }
     return this.listAudioOutputs();
   }
 
   public async getBluetoothDevices(): Promise<BluetoothDeviceInfo[]> {
+    if (!this.hasBluetoothctl) return [];
     const out = await runCmd('bluetoothctl', ['devices', 'Connected']);
     if (!out) return [];
     const list: BluetoothDeviceInfo[] = [];
@@ -341,15 +426,23 @@ export class LinuxAdapter implements PlatformAdapter {
   }
 
   public async runOcrOnImageFile(imagePath: string): Promise<string> {
+    const vieEng = await runCmd('tesseract', [imagePath, 'stdout', '-l', 'vie+eng'], 8000);
+    if (vieEng) return vieEng;
     const out = await runCmd('tesseract', [imagePath, 'stdout'], 8000);
     return out ?? '';
   }
 
   public async runQuickAction(action: QuickSystemAction): Promise<boolean> {
     if (action === 'screenshot') {
+      // Wayland + X11 screenshot tools in order of popularity
+      if (this.isWayland && (await runCmd('which', ['grim'])) !== null && (await runCmd('which', ['slurp'])) !== null) {
+        execFile('sh', ['-c', 'grim -g "$(slurp)" - | wl-copy'], () => undefined);
+        return true;
+      }
       for (const [cmd, args] of [
-        ['gnome-screenshot', ['-a', '-c']],
+        ['flameshot', ['gui']],
         ['spectacle', ['-r', '-b', '-c']],
+        ['gnome-screenshot', ['-a', '-c']],
         ['xfce4-screenshooter', ['-r', '-c']],
       ] as const) {
         if ((await runCmd('which', [cmd])) !== null) {
@@ -360,8 +453,16 @@ export class LinuxAdapter implements PlatformAdapter {
       return false;
     }
     if (action === 'lock') {
-      execFile('loginctl', ['lock-session'], () => undefined);
-      return true;
+      const hasLoginctl = (await runCmd('which', ['loginctl'])) !== null;
+      if (hasLoginctl) {
+        execFile('loginctl', ['lock-session'], () => undefined);
+        return true;
+      }
+      if ((await runCmd('which', ['xdg-screensaver'])) !== null) {
+        execFile('xdg-screensaver', ['lock'], () => undefined);
+        return true;
+      }
+      return false;
     }
     return false;
   }

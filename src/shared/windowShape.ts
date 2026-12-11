@@ -27,20 +27,29 @@ export function buildRoundedRectShape(rect: IslandRect): ShapeRect[] {
   }
 
   const rects: ShapeRect[] = [];
+  const flatTop = Boolean(rect.flatTop);
 
-  // Top rounded cap (1 DIP scanlines)
-  for (let i = 0; i < r; i++) {
-    const dy = r - i - 0.5;
-    const dx = Math.sqrt(Math.max(0, r * r - dy * dy));
-    const inset = Math.max(0, Math.round(r - dx));
-    const w = Math.max(2, rw - inset * 2);
-    rects.push({ x: rx + inset, y: ry + i, width: w, height: 1 });
-  }
+  if (flatTop) {
+    // Notch mode: flat top edge flush with top screen bezel, rounded bottom corners only
+    const topBandH = rh - r;
+    if (topBandH > 0) {
+      rects.push({ x: rx, y: ry, width: rw, height: topBandH });
+    }
+  } else {
+    // Top rounded cap (1 DIP scanlines)
+    for (let i = 0; i < r; i++) {
+      const dy = r - i - 0.5;
+      const dx = Math.sqrt(Math.max(0, r * r - dy * dy));
+      const inset = Math.max(0, Math.round(r - dx));
+      const w = Math.max(2, rw - inset * 2);
+      rects.push({ x: rx + inset, y: ry + i, width: w, height: 1 });
+    }
 
-  // Solid center band
-  const midH = rh - r * 2;
-  if (midH > 0) {
-    rects.push({ x: rx, y: ry + r, width: rw, height: midH });
+    // Solid center band
+    const midH = rh - r * 2;
+    if (midH > 0) {
+      rects.push({ x: rx, y: ry + r, width: rw, height: midH });
+    }
   }
 
   // Bottom rounded cap (1 DIP scanlines)

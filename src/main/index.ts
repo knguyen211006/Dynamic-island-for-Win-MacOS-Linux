@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { app, globalShortcut, powerSaveBlocker, session } from 'electron';
 import { resolveLanguage, tr } from '../shared/i18n';
@@ -22,8 +24,10 @@ import {
 import { ActivityQueueService } from './services/activityQueue';
 import { LiveActivityWebhookServer } from './services/activityServer';
 import { AiMonitorService } from './services/aiMonitorService';
+import { BookmarksService } from './services/bookmarksService';
 import { CalendarService } from './services/calendarService';
 import { ClipboardHistoryService } from './services/clipboardHistory';
+import { CompanionService } from './services/companionService';
 import { DevToolsService } from './services/devToolsService';
 import { FileShelfService } from './services/fileShelf';
 import { LanShareService } from './services/lanShareService';
@@ -31,7 +35,10 @@ import { LifeActionsService } from './services/lifeActionsService';
 import { LifeStoreService } from './services/lifeStore';
 import { LyricsService } from './services/lyricsService';
 import { NotebookService } from './services/notebookService';
+import { PdfOfficeService } from './services/pdfOfficeService';
+import { PinWindowManager } from './services/pinWindowManager';
 import { PluginLoaderService } from './services/pluginLoader';
+import { ScreenCaptureService } from './services/screenCaptureService';
 import { SettingsStore } from './services/settingsStore';
 import { SmartDropService } from './services/smartDropService';
 import { VoiceMemoService } from './services/voiceMemoService';
@@ -41,6 +48,15 @@ import { IslandWindowManager } from './windowManager';
 
 // Allow crisp Web Audio "Ting-Ting" notification bell chimes even before first click
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Enable official Electron 35 / Chromium 134 native system-audio loopback capture on macOS 13+ & Linux
+if (process.platform === 'darwin') {
+  app.commandLine.appendSwitch(
+    'enable-features',
+    'MacCatapLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride',
+  );
+} else if (process.platform === 'linux') {
+  app.commandLine.appendSwitch('enable-features', 'PulseaudioLoopbackForScreenShare');
+}
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -56,6 +72,11 @@ let aiMonitor: AiMonitorService;
 let webhookServer: LiveActivityWebhookServer;
 let fileShelf: FileShelfService;
 let clipboardHistory: ClipboardHistoryService;
+let companionService: CompanionService;
+let bookmarksService: BookmarksService;
+let pdfOfficeService: PdfOfficeService;
+let pinWindowManager: PinWindowManager;
+let screenCaptureService: ScreenCaptureService;
 let notebookService: NotebookService;
 let voiceMemoService: VoiceMemoService;
 let lifeStore: LifeStoreService;
@@ -84,8 +105,16 @@ function sendToRenderer(channel: string, payload: unknown): void {
   }
 }
 
+function getLinuxAutostartPath(): string {
+  const cfgHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+  return path.join(cfgHome, 'autostart', 'axiom-island.desktop');
+}
+
 function getAutoLaunchEnabled(): boolean {
   try {
+    if (process.platform === 'linux') {
+      return fs.existsSync(getLinuxAutostartPath());
+    }
     return app.getLoginItemSettings().openAtLogin;
   } catch {
     return false;
@@ -94,6 +123,26 @@ function getAutoLaunchEnabled(): boolean {
 
 function setAutoLaunchEnabled(enabled: boolean): boolean {
   try {
+    if (process.platform === 'linux') {
+      const desktopFile = getLinuxAutostartPath();
+      if (enabled) {
+        fs.mkdirSync(path.dirname(desktopFile), { recursive: true });
+        const execPath = process.env.APPIMAGE || process.execPath;
+        const content = [
+          '[Desktop Entry]',
+          'Type=Application',
+          'Name=Axiom Island',
+          'Comment=Cross-platform Dynamic Island',
+          `Exec="${execPath}"`,
+          'Terminal=false',
+          'X-GNOME-Autostart-enabled=true',
+        ].join('\n');
+        fs.writeFileSync(desktopFile, `${content}\n`, 'utf8');
+      } else if (fs.existsSync(desktopFile)) {
+        fs.unlinkSync(desktopFile);
+      }
+      return fs.existsSync(desktopFile);
+    }
     app.setLoginItemSettings({ openAtLogin: enabled });
     return app.getLoginItemSettings().openAtLogin;
   } catch {
@@ -157,11 +206,22 @@ function registerShortcuts(): void {
   globalShortcut.register('CommandOrControl+Shift+I', () => {
     windowManager.toggleVisibility();
   });
+  try {
+    globalShortcut.register('CommandOrControl+Shift+V', () => {
+      sendToRenderer(IPC_CHANNELS.QUICK_PASTE_SHORTCUT, null);
+    });
+  } catch {
+    // Ignore if shortcut is already taken by OS
+  }
 }
 
 function applySettingsSideEffects(settings: IslandSettings): void {
   windowManager.setPosition(settings.position);
+  windowManager.setDisplayStyle(settings.displayStyle);
+  windowManager.setContentProtection(settings.hideFromCapture);
   windowManager.setHoverToPeek(settings.hoverToPeek);
+  pinWindowManager?.setContentProtectionAll(settings.hideFromCapture);
+  clipboardHistory?.setSkipSecrets(settings.clipboardSkipSecrets);
   aiMonitor?.setMonitoringEnabled(settings.aiMonitorEnabled);
   if (!settings.autoHideFullscreen) {
     windowManager.setFullscreenHidden(false);
@@ -170,27 +230,38 @@ function applySettingsSideEffects(settings: IslandSettings): void {
   trayManager?.refresh();
 }
 
+let pollingTelemetry = false;
+let pollingMedia = false;
+let pollingDevices = false;
+let pollingFullscreen = false;
+
 async function pollTelemetry(): Promise<void> {
-  const [battery, volume, micMuted, brightness, network] = await Promise.all([
-    adapter.getBattery(),
-    adapter.getVolume(),
-    adapter.getMicMuted(),
-    adapter.getBrightness(),
-    adapter.getNetworkSpeed(),
-  ]);
-  runtime.volume = volume;
-  runtime.micMuted = micMuted;
-  runtime.brightness = brightness;
-  runtime.telemetry = buildBaseTelemetry(
-    adapter.platform,
-    cpuSampler,
-    battery,
-    volume,
-    micMuted,
-    brightness,
-    network,
-  );
-  sendToRenderer(IPC_CHANNELS.TELEMETRY_UPDATE, runtime.telemetry);
+  if (pollingTelemetry) return;
+  pollingTelemetry = true;
+  try {
+    const [battery, volume, micMuted, brightness, network] = await Promise.all([
+      adapter.getBattery(),
+      adapter.getVolume(),
+      adapter.getMicMuted(),
+      adapter.getBrightness(),
+      adapter.getNetworkSpeed(),
+    ]);
+    runtime.volume = volume;
+    runtime.micMuted = micMuted;
+    runtime.brightness = brightness;
+    runtime.telemetry = buildBaseTelemetry(
+      adapter.platform,
+      cpuSampler,
+      battery,
+      volume,
+      micMuted,
+      brightness,
+      network,
+    );
+    sendToRenderer(IPC_CHANNELS.TELEMETRY_UPDATE, runtime.telemetry);
+  } finally {
+    pollingTelemetry = false;
+  }
 }
 
 let lastFallbackArtKey = '';
@@ -289,121 +360,139 @@ function handleBrowserMediaSync(payload: BrowserMediaSyncPayload): void {
 }
 
 async function pollMedia(): Promise<void> {
-  // Yield to exact live browser extension sync while active
-  if (Date.now() - lastBrowserSyncTs < 4500) {
-    return;
-  }
-  if (lastBrowserVideoId) {
-    lastBrowserVideoId = '';
-    lastBrowserCaptionsLoadedFor = '';
-    lyricsService.clearExternalOverride();
-  }
-  const next = await adapter.getMediaTrack();
-  const trackKey = `${next.title}|${next.artist}|${next.sourceApp}`;
-  if (!next.artworkUrl && next.title && trackKey === lastFallbackArtKey && lastFallbackArtUrl) {
-    next.artworkUrl = lastFallbackArtUrl;
-  }
+  if (pollingMedia) return;
+  pollingMedia = true;
+  try {
+    // Yield to exact live browser extension sync while active
+    if (Date.now() - lastBrowserSyncTs < 4500) {
+      return;
+    }
+    if (lastBrowserVideoId) {
+      lastBrowserVideoId = '';
+      lastBrowserCaptionsLoadedFor = '';
+      lyricsService.clearExternalOverride();
+    }
+    const next = await adapter.getMediaTrack();
+    const trackKey = `${next.title}|${next.artist}|${next.sourceApp}`;
+    if (!next.artworkUrl && next.title && trackKey === lastFallbackArtKey && lastFallbackArtUrl) {
+      next.artworkUrl = lastFallbackArtUrl;
+    }
 
-  const trackChanged =
-    next.title !== latestMedia.title ||
-    next.artist !== latestMedia.artist ||
-    next.sourceApp !== latestMedia.sourceApp;
+    const trackChanged =
+      next.title !== latestMedia.title ||
+      next.artist !== latestMedia.artist ||
+      next.sourceApp !== latestMedia.sourceApp;
 
-  const stateChanged = next.state !== latestMedia.state;
-  const rateChanged = (next.playbackRate ?? 1) !== (latestMedia.playbackRate ?? 1);
+    const stateChanged = next.state !== latestMedia.state;
+    const rateChanged = (next.playbackRate ?? 1) !== (latestMedia.playbackRate ?? 1);
 
-  let posJumped = false;
-  if (typeof next.positionSec === 'number') {
-    if (!lastPosAnchor || trackChanged || stateChanged || rateChanged) {
-      posJumped = true;
-    } else {
-      const rate = latestMedia.playbackRate ?? 1;
-      const expected =
-        latestMedia.state === 'playing'
-          ? lastPosAnchor.posSec + ((Date.now() - lastPosAnchor.tsMs) / 1000) * rate
-          : lastPosAnchor.posSec;
-      if (Math.abs(next.positionSec - expected) >= 0.55) {
+    let posJumped = false;
+    if (typeof next.positionSec === 'number') {
+      if (!lastPosAnchor || trackChanged || stateChanged || rateChanged) {
         posJumped = true;
+      } else {
+        const rate = latestMedia.playbackRate ?? 1;
+        const expected =
+          latestMedia.state === 'playing'
+            ? lastPosAnchor.posSec + ((Date.now() - lastPosAnchor.tsMs) / 1000) * rate
+            : lastPosAnchor.posSec;
+        if (Math.abs(next.positionSec - expected) >= 0.55) {
+          posJumped = true;
+        }
+      }
+    } else if (lastPosAnchor && (trackChanged || next.state === 'unavailable')) {
+      lastPosAnchor = null;
+    }
+
+    const changed =
+      trackChanged ||
+      stateChanged ||
+      rateChanged ||
+      next.artworkUrl !== latestMedia.artworkUrl ||
+      next.durationSec !== latestMedia.durationSec ||
+      posJumped;
+
+    if (posJumped && typeof next.positionSec === 'number') {
+      lastPosAnchor = { posSec: next.positionSec, tsMs: Date.now() };
+    }
+
+    latestMedia = next;
+    if (changed) {
+      sendToRenderer(IPC_CHANNELS.MEDIA_UPDATE, latestMedia);
+      if (trackChanged || next.state === 'unavailable') {
+        void lyricsService.syncForTrack(latestMedia);
+      }
+      if (!next.artworkUrl && next.title && next.state !== 'unavailable' && trackKey !== lastFallbackArtKey) {
+        lastFallbackArtKey = trackKey;
+        lastFallbackArtUrl = undefined;
+        void lyricsService.fetchFallbackArtwork(next).then((url) => {
+          if (!url) return;
+          lastFallbackArtUrl = url;
+          if (`${latestMedia.title}|${latestMedia.artist}|${latestMedia.sourceApp}` === trackKey && !latestMedia.artworkUrl) {
+            latestMedia = { ...latestMedia, artworkUrl: url };
+            sendToRenderer(IPC_CHANNELS.MEDIA_UPDATE, latestMedia);
+          }
+        });
       }
     }
-  } else if (lastPosAnchor && (trackChanged || next.state === 'unavailable')) {
-    lastPosAnchor = null;
-  }
-
-  const changed =
-    trackChanged ||
-    stateChanged ||
-    rateChanged ||
-    next.artworkUrl !== latestMedia.artworkUrl ||
-    next.durationSec !== latestMedia.durationSec ||
-    posJumped;
-
-  if (posJumped && typeof next.positionSec === 'number') {
-    lastPosAnchor = { posSec: next.positionSec, tsMs: Date.now() };
-  }
-
-  latestMedia = next;
-  if (changed) {
-    sendToRenderer(IPC_CHANNELS.MEDIA_UPDATE, latestMedia);
-    if (trackChanged || next.state === 'unavailable') {
-      void lyricsService.syncForTrack(latestMedia);
-    }
-    if (!next.artworkUrl && next.title && next.state !== 'unavailable' && trackKey !== lastFallbackArtKey) {
-      lastFallbackArtKey = trackKey;
-      lastFallbackArtUrl = undefined;
-      void lyricsService.fetchFallbackArtwork(next).then((url) => {
-        if (!url) return;
-        lastFallbackArtUrl = url;
-        if (`${latestMedia.title}|${latestMedia.artist}|${latestMedia.sourceApp}` === trackKey && !latestMedia.artworkUrl) {
-          latestMedia = { ...latestMedia, artworkUrl: url };
-          sendToRenderer(IPC_CHANNELS.MEDIA_UPDATE, latestMedia);
-        }
-      });
-    }
+  } finally {
+    pollingMedia = false;
   }
 }
 
 async function pollDevices(): Promise<void> {
-  const [outputs, btDevices] = await Promise.all([
-    adapter.listAudioOutputs(),
-    adapter.getBluetoothDevices(),
-  ]);
-  runtime.outputs = outputs;
-  sendToRenderer(IPC_CHANNELS.AUDIO_OUTPUTS_UPDATE, runtime.outputs);
+  if (pollingDevices) return;
+  pollingDevices = true;
+  try {
+    const [outputs, btDevices] = await Promise.all([
+      adapter.listAudioOutputs(),
+      adapter.getBluetoothDevices(),
+    ]);
+    runtime.outputs = outputs;
+    sendToRenderer(IPC_CHANNELS.AUDIO_OUTPUTS_UPDATE, runtime.outputs);
 
-  const nextIds = new Set(btDevices.map((d) => d.id));
-  if (btInitialized) {
-    const l = currentLang();
-    for (const dev of btDevices) {
-      if (!knownBtIds.has(dev.id)) {
-        activityQueue.push({
-          id: `bt-${dev.id}`,
-          title: tr(l, `Đã kết nối ${dev.name}`, `Connected ${dev.name}`),
-          subtitle:
-            dev.batteryPercent !== null
-              ? tr(l, `Bluetooth • Pin ${dev.batteryPercent}%`, `Bluetooth • Battery ${dev.batteryPercent}%`)
-              : tr(l, 'Thiết bị Bluetooth đang hoạt động', 'Bluetooth device active'),
-          source: 'Bluetooth',
-          severity: 'accent',
-          progress: dev.batteryPercent ?? undefined,
-          priority: 82,
-          ttlMs: 6500,
-        });
+    const nextIds = new Set(btDevices.map((d) => d.id));
+    if (btInitialized) {
+      const l = currentLang();
+      for (const dev of btDevices) {
+        if (!knownBtIds.has(dev.id)) {
+          activityQueue.push({
+            id: `bt-${dev.id}`,
+            title: tr(l, `Đã kết nối ${dev.name}`, `Connected ${dev.name}`),
+            subtitle:
+              dev.batteryPercent !== null
+                ? tr(l, `Bluetooth • Pin ${dev.batteryPercent}%`, `Bluetooth • Battery ${dev.batteryPercent}%`)
+                : tr(l, 'Thiết bị Bluetooth đang hoạt động', 'Bluetooth device active'),
+            source: 'Bluetooth',
+            severity: 'accent',
+            progress: dev.batteryPercent ?? undefined,
+            priority: 82,
+            ttlMs: 6500,
+          });
+        }
       }
     }
+    knownBtIds = nextIds;
+    btInitialized = true;
+    latestBluetooth = btDevices;
+    sendToRenderer(IPC_CHANNELS.BLUETOOTH_UPDATE, latestBluetooth);
+  } finally {
+    pollingDevices = false;
   }
-  knownBtIds = nextIds;
-  btInitialized = true;
-  latestBluetooth = btDevices;
-  sendToRenderer(IPC_CHANNELS.BLUETOOTH_UPDATE, latestBluetooth);
 }
 
 async function pollFullscreen(): Promise<void> {
-  if (!settingsStore.get().autoHideFullscreen) {
-    windowManager.setFullscreenHidden(false);
-    return;
+  if (pollingFullscreen) return;
+  pollingFullscreen = true;
+  try {
+    if (!settingsStore.get().autoHideFullscreen) {
+      windowManager.setFullscreenHidden(false);
+      return;
+    }
+    windowManager.setFullscreenHidden(await adapter.isFullscreenAppActive());
+  } finally {
+    pollingFullscreen = false;
   }
-  windowManager.setFullscreenHidden(await adapter.isFullscreenAppActive());
 }
 
 async function bootstrap(): Promise<void> {
@@ -417,6 +506,11 @@ async function bootstrap(): Promise<void> {
   activityQueue = new ActivityQueueService();
   fileShelf = new FileShelfService();
   clipboardHistory = new ClipboardHistoryService();
+  bookmarksService = new BookmarksService();
+  pdfOfficeService = new PdfOfficeService();
+  pinWindowManager = new PinWindowManager();
+  screenCaptureService = new ScreenCaptureService();
+  screenCaptureService.registerDisplayMediaHandler();
   notebookService = new NotebookService();
   voiceMemoService = new VoiceMemoService();
   lifeStore = new LifeStoreService();
@@ -430,7 +524,16 @@ async function bootstrap(): Promise<void> {
   pluginLoader = new PluginLoaderService();
   aiMonitor = new AiMonitorService(currentLang);
   webhookServer = new LiveActivityWebhookServer(activityQueue, aiMonitor);
+  companionService = new CompanionService(
+    currentLang,
+    () => webhookServer.port,
+    async () => {
+      await adapter.init();
+      await Promise.all([pollTelemetry(), pollDevices()]);
+    },
+  );
   webhookServer.onMediaSync(handleBrowserMediaSync);
+  webhookServer.onExtensionActivity(() => companionService.markExtensionActivity());
   webhookServer.setBellHooks(
     () => settingsStore.get().aiBellEnabled,
     async (enabled: boolean) => {
@@ -444,6 +547,7 @@ async function bootstrap(): Promise<void> {
   const [initialSettings] = await Promise.all([
     settingsStore.load(),
     adapter.init(),
+    bookmarksService.load(),
     notebookService.load(),
     voiceMemoService.load(),
     lifeStore.load(),
@@ -452,7 +556,10 @@ async function bootstrap(): Promise<void> {
   ]);
 
   windowManager.setPosition(initialSettings.position);
+  windowManager.setDisplayStyle(initialSettings.displayStyle);
+  windowManager.setContentProtection(initialSettings.hideFromCapture);
   windowManager.setHoverToPeek(initialSettings.hoverToPeek);
+  clipboardHistory.setSkipSecrets(initialSettings.clipboardSkipSecrets);
   aiMonitor.setMonitoringEnabled(initialSettings.aiMonitorEnabled);
   activityQueue.start();
   aiMonitor.start();
@@ -478,6 +585,7 @@ async function bootstrap(): Promise<void> {
   activityQueue.subscribe((list) => sendToRenderer(IPC_CHANNELS.ACTIVITIES_UPDATE, list));
   fileShelf.subscribe((list) => sendToRenderer(IPC_CHANNELS.SHELF_UPDATE, list));
   clipboardHistory.subscribe((list) => sendToRenderer(IPC_CHANNELS.CLIPBOARD_UPDATE, list));
+  bookmarksService.subscribe((list) => sendToRenderer(IPC_CHANNELS.BOOKMARKS_UPDATE, list));
   notebookService.subscribe((list) => sendToRenderer(IPC_CHANNELS.NOTES_UPDATE_EVENT, list));
   voiceMemoService.subscribe((list) => sendToRenderer(IPC_CHANNELS.VOICE_MEMOS_UPDATE, list));
   lifeStore.subscribe((next) => sendToRenderer(IPC_CHANNELS.LIFE_UPDATE_EVENT, next));
@@ -538,6 +646,11 @@ async function bootstrap(): Promise<void> {
       const next = await settingsStore.update({ aiMonitorEnabled: !cur });
       applySettingsSideEffects(next);
     },
+    toggleHideFromCapture: async () => {
+      const cur = settingsStore.get().hideFromCapture;
+      const next = await settingsStore.update({ hideFromCapture: !cur });
+      applySettingsSideEffects(next);
+    },
   });
 
   windowManager.subscribeDisplays((list) => {
@@ -555,6 +668,11 @@ async function bootstrap(): Promise<void> {
     aiMonitor,
     fileShelf,
     clipboardHistory,
+    companionService,
+    bookmarksService,
+    pdfOfficeService,
+    pinWindowManager,
+    screenCaptureService,
     notebookService,
     voiceMemoService,
     lifeStore,
@@ -601,6 +719,7 @@ async function bootstrap(): Promise<void> {
         activities: activityQueue.list(),
         shelf: fileShelf.list(),
         clipboard: clipboardHistory.list(),
+        bookmarks: bookmarksService.list(),
         displays: windowManager.getDisplays(),
         plugins: pluginLoader.list(),
         lanShare: lanShareService.get(),
@@ -687,6 +806,7 @@ function cleanupSync(): void {
   void lanShareService?.stop();
   void webhookServer?.stop();
   void adapter?.dispose();
+  pinWindowManager?.closeAll();
   windowManager?.dispose();
 }
 
@@ -699,6 +819,7 @@ process.on('SIGTERM', () => {
   app.quit();
 });
 
+app.on('before-quit', cleanupSync);
 app.whenReady().then(() => void bootstrap());
 app.on('second-instance', () => sendToRenderer(IPC_CHANNELS.TOGGLE_EXPAND_SHORTCUT, null));
 app.on('window-all-closed', () => {

@@ -71,33 +71,66 @@ export class DevToolsService {
 
   private async listPortsUnix(): Promise<ListeningPortInfo[]> {
     const out = await runCmd('lsof', ['-iTCP', '-sTCP:LISTEN', '-P', '-n']);
-    if (!out) return [];
-    const seen = new Set<string>();
-    const results: ListeningPortInfo[] = [];
+    if (out) {
+      const seen = new Set<string>();
+      const results: ListeningPortInfo[] = [];
 
-    for (const line of out.split(/\r?\n/).slice(1)) {
-      const cols = line.trim().split(/\s+/);
-      if (cols.length < 9) continue;
-      const processName = cols[0];
-      const pid = Number.parseInt(cols[1], 10);
-      if (!pid || pid === process.pid) continue;
-      const nameCol = cols[8];
-      const portMatch = nameCol.match(/:(\d+)$/);
-      if (!portMatch) continue;
-      const port = Number.parseInt(portMatch[1], 10);
-      if (!port) continue;
-      const key = `${port}:${pid}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      results.push({
-        port,
-        pid,
-        address: nameCol.slice(0, nameCol.lastIndexOf(':')) || '127.0.0.1',
-        processName,
-      });
+      for (const line of out.split(/\r?\n/).slice(1)) {
+        const cols = line.trim().split(/\s+/);
+        if (cols.length < 9) continue;
+        const processName = cols[0];
+        const pid = Number.parseInt(cols[1], 10);
+        if (!pid || pid === process.pid) continue;
+        const nameCol = cols[8];
+        const portMatch = nameCol.match(/:(\d+)$/);
+        if (!portMatch) continue;
+        const port = Number.parseInt(portMatch[1], 10);
+        if (!port) continue;
+        const key = `${port}:${pid}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        results.push({
+          port,
+          pid,
+          address: nameCol.slice(0, nameCol.lastIndexOf(':')) || '127.0.0.1',
+          processName,
+        });
+      }
+
+      return results.sort((a, b) => a.port - b.port).slice(0, 24);
     }
 
-    return results.sort((a, b) => a.port - b.port).slice(0, 24);
+    // Linux fallback when `lsof` is not installed: use `ss -tlnp` (iproute2)
+    if (process.platform === 'linux') {
+      const ssOut = await runCmd('ss', ['-tlnp']);
+      if (!ssOut) return [];
+      const seen = new Set<string>();
+      const results: ListeningPortInfo[] = [];
+      for (const line of ssOut.split(/\r?\n/).slice(1)) {
+        const cols = line.trim().split(/\s+/);
+        if (cols.length < 5) continue;
+        const localAddr = cols[3];
+        const portMatch = localAddr.match(/:(\d+)$/);
+        const pidMatch = line.match(/pid=(\d+)/);
+        const procMatch = line.match(/users:\(\("([^"]+)"/);
+        if (!portMatch || !pidMatch) continue;
+        const port = Number.parseInt(portMatch[1], 10);
+        const pid = Number.parseInt(pidMatch[1], 10);
+        if (!port || !pid || pid === process.pid) continue;
+        const key = `${port}:${pid}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        results.push({
+          port,
+          pid,
+          address: localAddr.slice(0, localAddr.lastIndexOf(':')) || '127.0.0.1',
+          processName: procMatch ? procMatch[1] : `PID ${pid}`,
+        });
+      }
+      return results.sort((a, b) => a.port - b.port).slice(0, 24);
+    }
+
+    return [];
   }
 
   public async killPid(pid: number): Promise<boolean> {

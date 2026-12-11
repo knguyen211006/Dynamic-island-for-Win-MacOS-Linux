@@ -1,5 +1,7 @@
 import {
+  Check,
   ExternalLink,
+  FolderOpen,
   Headphones,
   ListMusic,
   Minus,
@@ -7,6 +9,7 @@ import {
   Pause,
   Play,
   Plus,
+  Puzzle,
   Radio,
   RotateCw,
   SkipBack,
@@ -23,6 +26,7 @@ import type {
   LyricsPayload,
   MediaTrackInfo,
   SystemTelemetry,
+  VisualizerTheme,
 } from '../../shared/types';
 import { useI18n } from '../i18n/I18nContext';
 import { AudioSpectrumCanvas } from './AudioSpectrumCanvas';
@@ -45,6 +49,8 @@ interface MediaPanelProps {
   onResetLyricOffset: () => void;
   realFft: boolean;
   onToggleRealFft: () => void;
+  visualizerTheme: VisualizerTheme;
+  onCycleVisualizerTheme: () => void;
   onFocusSource: () => void;
   accentPrimary: string;
   telemetry: SystemTelemetry | null;
@@ -77,6 +83,8 @@ export function MediaPanel({
   onResetLyricOffset,
   realFft,
   onToggleRealFft,
+  visualizerTheme,
+  onCycleVisualizerTheme,
   onFocusSource,
   accentPrimary,
   telemetry,
@@ -86,7 +94,21 @@ export function MediaPanel({
   const { t } = useI18n();
   const [lyricsRefreshing, setLyricsRefreshing] = useState(false);
   const [lyricsDrawerOpen, setLyricsDrawerOpen] = useState(false);
+  const [syncGuideOpen, setSyncGuideOpen] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState('');
+  const [extConnected, setExtConnected] = useState(false);
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    void bridge.getCompanionStatus().then((st) => setExtConnected(st.extensionConnected));
+  }, [bridge, syncGuideOpen, lyrics?.source]);
+
+  const handleOpenBundledExt = async () => {
+    onPlayClick();
+    const res = await bridge.openBundledExtension();
+    setSyncFeedback(res.message);
+    window.setTimeout(() => setSyncFeedback(''), 5500);
+  };
 
   const hasTrack = Boolean(media.title && media.state !== 'unavailable');
   const variantCount = lyrics?.variants?.length ?? 0;
@@ -399,32 +421,62 @@ export function MediaPanel({
           <AudioSpectrumCanvas
             active={media.state === 'playing'}
             realFft={realFft}
+            theme={visualizerTheme}
             bars={14}
             width={92}
             height={36}
             accent={accentPrimary}
           />
-          <button
-            type="button"
-            className={`fft-pill ${realFft ? 'is-on' : ''}`}
-            title={t('Bật sóng âm thực tế từ micro', 'Toggle live microphone FFT spectrum')}
-            onClick={() => {
-              onPlayClick();
-              onToggleRealFft();
-            }}
-          >
-            <Radio size={9} /> {realFft ? t('SÓNG THỰC', 'LIVE FFT') : t('SÓNG ÂM', 'SPECTRUM')}
-          </button>
+          <div className="spectrum-pills-row">
+            <button
+              type="button"
+              className={`fft-pill ${realFft ? 'is-on' : ''}`}
+              title={t('Bật sóng âm thực tế từ micro', 'Toggle live microphone FFT spectrum')}
+              onClick={() => {
+                onPlayClick();
+                onToggleRealFft();
+              }}
+            >
+              <Radio size={9} /> {realFft ? t('THỰC', 'FFT') : t('SÓNG', 'EQ')}
+            </button>
+            <button
+              type="button"
+              className="fft-pill"
+              title={t('Đổi kiểu hiệu ứng sóng nhạc (Equalizer / Neon / Aurora / Wave)', 'Cycle music visualizer theme')}
+              onClick={() => {
+                onPlayClick();
+                onCycleVisualizerTheme();
+              }}
+            >
+              {visualizerTheme.slice(0, 3).toUpperCase()}
+            </button>
+          </div>
         </div>
       </div>
 
       <div className={`lyrics-card ${activeLyricText || isIntroWait ? 'has-lyrics' : ''}`}>
         <div className="lyrics-card-head">
           <span className="lyrics-tag">{t('LỜI NHẠC', 'LYRICS')}</span>
-          {lyrics?.source === 'youtube' && (
+          {lyrics?.source === 'youtube' ? (
             <span className="lyrics-source-pill is-yt" title={t('Đồng bộ trực tiếp theo phụ đề gốc YouTube', 'Synced directly to YouTube video captions')}>
               YT LIVE
             </span>
+          ) : (
+            <button
+              type="button"
+              data-yt-sync-guide-btn="1"
+              className={`lyrics-source-pill ${extConnected ? 'is-yt' : 'is-sync-cta'}`}
+              title={t(
+                'Bật đồng bộ YouTube 100% (phụ đề gốc từng mili-giây + bắt reply ChatGPT/Claude/Gemini Web)',
+                'Enable 100% YouTube Live Sync (exact captions + Web AI alerts)',
+              )}
+              onClick={() => {
+                onPlayClick();
+                setSyncGuideOpen((v) => !v);
+              }}
+            >
+              <Puzzle size={9} /> {extConnected ? 'YT LIVE' : t('Bật YT 100%', 'Sync YT 100%')}
+            </button>
           )}
           {lyrics?.source === 'lrclib' &&
             typeof lyrics.durationDeltaSec === 'number' &&
@@ -571,6 +623,67 @@ export function MediaPanel({
             </div>
           )}
         </div>
+        {syncGuideOpen && (
+          <div className="sync-guide-drawer">
+            <div className="sync-guide-head">
+              <strong>
+                <Puzzle size={11} className="accent-theme" />{' '}
+                {t('Bật đồng bộ YouTube 100% & Web AI (3 bước)', 'Enable 100% YouTube & Web AI Sync (3 steps)')}
+              </strong>
+              <button
+                type="button"
+                className="icon-chip"
+                onClick={() => setSyncGuideOpen(false)}
+              >
+                <X size={10} />
+              </button>
+            </div>
+            <ol className="sync-guide-steps">
+              <li>
+                {t(
+                  'Bấm nút bên dưới — app tự bung sẵn tiện ích và sao chép "chrome://extensions".',
+                  'Click below — the app extracts the bundled extension and copies "chrome://extensions".',
+                )}
+              </li>
+              <li>
+                {t(
+                  'Dán vào Chrome / Edge / Brave / Arc / Cốc Cốc → bật "Chế độ nhà phát triển" (Developer Mode).',
+                  'Paste into Chrome / Edge / Brave / Arc → toggle "Developer mode" ON.',
+                )}
+              </li>
+              <li>
+                {t(
+                  'Bấm "Tải tiện ích đã giải nén" (Load unpacked) → chọn thư mục vừa mở. Tự đồng bộ cả YouTube & ChatGPT / Claude / Gemini Web!',
+                  'Click "Load unpacked" → pick the opened folder. Syncs both YouTube Live Lyrics & ChatGPT / Claude / Gemini Web!',
+                )}
+              </li>
+            </ol>
+            <div className="sync-guide-actions">
+              <button
+                type="button"
+                data-open-bundled-ext-btn="1"
+                className="mini-btn accent"
+                onClick={() => void handleOpenBundledExt()}
+              >
+                <FolderOpen size={11} />{' '}
+                {t('Mở thư mục Extension & chép link', 'Open Extension Folder & Copy URL')}
+              </button>
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={async () => {
+                  onPlayClick();
+                  await bridge.copyToClipboard('chrome://extensions');
+                  setSyncFeedback(t('Đã chép chrome://extensions!', 'Copied chrome://extensions!'));
+                  window.setTimeout(() => setSyncFeedback(''), 2500);
+                }}
+              >
+                <Check size={10} /> chrome://extensions
+              </button>
+            </div>
+            {syncFeedback && <p className="sync-guide-feedback">{syncFeedback}</p>}
+          </div>
+        )}
       </div>
 
       <div className="media-controls-row">

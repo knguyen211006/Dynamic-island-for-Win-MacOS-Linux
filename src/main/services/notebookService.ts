@@ -68,7 +68,17 @@ export class NotebookService {
     return note;
   }
 
-  public async update(id: string, patch: { title?: string; content?: string }): Promise<NotebookEntry[]> {
+  public async update(
+    id: string,
+    patch: {
+      title?: string;
+      content?: string;
+      images?: string[];
+      reminderAt?: number | null;
+      dailyReminderTime?: string | null;
+      lastReminderFiredDate?: string;
+    },
+  ): Promise<NotebookEntry[]> {
     const found = this.notes.find((n) => n.id === id);
     if (!found) return this.list();
     if (typeof patch.title === 'string') {
@@ -76,6 +86,26 @@ export class NotebookService {
     }
     if (typeof patch.content === 'string') {
       found.content = patch.content.slice(0, 100_000);
+    }
+    if (Array.isArray(patch.images)) {
+      found.images = patch.images
+        .filter((u): u is string => typeof u === 'string' && u.startsWith('data:image/'))
+        .slice(0, 6);
+    }
+    if (patch.reminderAt === null) {
+      found.reminderAt = undefined;
+    } else if (typeof patch.reminderAt === 'number' && Number.isFinite(patch.reminderAt)) {
+      found.reminderAt = patch.reminderAt;
+    }
+    if (patch.dailyReminderTime === null) {
+      found.dailyReminderTime = undefined;
+    } else if (typeof patch.dailyReminderTime === 'string') {
+      found.dailyReminderTime = /^\d{2}:\d{2}$/.test(patch.dailyReminderTime)
+        ? patch.dailyReminderTime
+        : undefined;
+    }
+    if (typeof patch.lastReminderFiredDate === 'string') {
+      found.lastReminderFiredDate = patch.lastReminderFiredDate;
     }
     found.updatedAt = Date.now();
     await this.save();
@@ -110,6 +140,11 @@ export class NotebookService {
       title: String(n.title || 'Imported Note').slice(0, 100),
       content: String(n.content || '').slice(0, 100_000),
       pinned: Boolean(n.pinned),
+      images: Array.isArray(n.images) ? n.images.slice(0, 6) : undefined,
+      reminderAt: typeof n.reminderAt === 'number' ? n.reminderAt : undefined,
+      dailyReminderTime: typeof n.dailyReminderTime === 'string' ? n.dailyReminderTime : undefined,
+      lastReminderFiredDate:
+        typeof n.lastReminderFiredDate === 'string' ? n.lastReminderFiredDate : undefined,
       createdAt: typeof n.createdAt === 'number' ? n.createdAt : Date.now(),
       updatedAt: typeof n.updatedAt === 'number' ? n.updatedAt : Date.now(),
     }));

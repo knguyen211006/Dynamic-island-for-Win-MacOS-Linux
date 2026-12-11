@@ -1,4 +1,4 @@
-import { AlarmClock, Languages, Sparkles, Wallet } from 'lucide-react';
+import { AlarmClock, Droplets, Languages, Sparkles, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { IslandBridgeApi } from '../../preload';
 import type { LifeDataState, LifeSubTab } from '../../shared/types';
@@ -7,6 +7,7 @@ import { LifeDailySection } from './life/LifeDailySection';
 import { LifeFinanceSection } from './life/LifeFinanceSection';
 import { LifeFunSection } from './life/LifeFunSection';
 import { LifeQuickSection } from './life/LifeQuickSection';
+import { WaterGardenView } from './WaterGardenView';
 
 export interface MultiTimerItem {
   id: string;
@@ -36,6 +37,7 @@ interface LifePanelProps {
   softbox: SoftboxState;
   onSoftboxChange: (next: SoftboxState) => void;
   onPlayClick: () => void;
+  onCelebrate?: () => void;
 }
 
 export function LifePanel({
@@ -52,6 +54,7 @@ export function LifePanel({
   softbox,
   onSoftboxChange,
   onPlayClick,
+  onCelebrate,
 }: LifePanelProps) {
   const { t } = useI18n();
   const [nowTick, setNowTick] = useState(() => new Date());
@@ -75,6 +78,7 @@ export function LifePanel({
             { id: 'finance', label: t('Tài chính & QR', 'Finance & QR'), icon: Wallet },
             { id: 'daily', label: t('Dịch • Âm lịch • Thói quen', 'Translate • Lunar • Habits'), icon: Languages },
             { id: 'quick', label: t('Báo thức • Wi-Fi • Chữ', 'Alarms • Wi-Fi • Text'), icon: AlarmClock },
+            { id: 'garden', label: t('Vườn nước', 'Water Garden'), icon: Droplets },
             { id: 'fun', label: t('Thư giãn • Ăn gì • Nhà', 'Relax • Spinner • Home'), icon: Sparkles },
           ] as const
         ).map((tab) => {
@@ -128,6 +132,15 @@ export function LifePanel({
           holdPopup={holdPopup}
           releasePopup={releasePopup}
           onPlayClick={onPlayClick}
+        />
+      )}
+
+      {subTab === 'garden' && (
+        <WaterGardenView
+          bridge={bridge}
+          life={life}
+          onPlayClick={onPlayClick}
+          onCelebrate={onCelebrate}
         />
       )}
 

@@ -63,10 +63,37 @@ export class WindowsAdapter implements PlatformAdapter {
     return path.join(os.tmpdir(), `axiom-island-bridge-${process.pid}.ps1`);
   }
 
+  private async sweepStaleBridgeScripts(): Promise<void> {
+    try {
+      const tmpDir = os.tmpdir();
+      const entries = await fs.readdir(tmpDir);
+      const cutoff = Date.now() - 60 * 60 * 1000;
+      const ownName = path.basename(this.bridgeScriptPath);
+      await Promise.all(
+        entries
+          .filter((name) => /^axiom-island-bridge-.*\.ps1$/i.test(name) && name !== ownName)
+          .map(async (name) => {
+            const full = path.join(tmpDir, name);
+            try {
+              const st = await fs.stat(full);
+              if (st.mtimeMs < cutoff) {
+                await fs.unlink(full);
+              }
+            } catch {
+              // File in use or already removed
+            }
+          }),
+      );
+    } catch {
+      // Ignore temp sweep errors
+    }
+  }
+
   public async init(): Promise<void> {
     if (this.ready && this.proc) return;
     if (this.initPromise) return this.initPromise;
     this.disposed = false;
+    void this.sweepStaleBridgeScripts();
     this.initPromise = this.spawnBridge().finally(() => {
       this.initPromise = null;
     });
@@ -290,10 +317,19 @@ export class WindowsAdapter implements PlatformAdapter {
     return Boolean(res?.ok && res.data?.ok);
   }
 
-  public async focusMediaSource(sourceApp: string, trackTitle: string): Promise<boolean> {
+  public async focusMediaSource(
+    sourceApp: string,
+    trackTitle: string,
+    targetPid?: number,
+  ): Promise<boolean> {
     const res = await this.rpc(
       'media_focus',
-      JSON.stringify({ sourceApp, title: trackTitle, ignorePid: process.pid }),
+      JSON.stringify({
+        sourceApp,
+        title: trackTitle,
+        targetPid: targetPid ?? 0,
+        ignorePid: process.pid,
+      }),
       3000,
     );
     return Boolean(res?.ok && res.data?.ok);

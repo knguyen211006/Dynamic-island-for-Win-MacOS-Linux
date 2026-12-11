@@ -7,8 +7,12 @@ import type {
   AiMonitorSnapshot,
   AudioOutputDevice,
   BluetoothDeviceInfo,
+  BookmarkFolder,
+  BookmarkItem,
   CalendarMeeting,
+  ClipboardCategory,
   ClipboardItem,
+  CompanionStatus,
   DisplayDescriptor,
   DockerContainerInfo,
   IslandRect,
@@ -22,8 +26,10 @@ import type {
   MediaControlCommand,
   MediaTrackInfo,
   NotebookEntry,
+  PdfToolResult,
   PluginDefinition,
   QuickSystemAction,
+  ScreenSourceInfo,
   ShelfFileItem,
   SmartHomeTile,
   SystemTelemetry,
@@ -69,7 +75,15 @@ export interface IslandBridgeApi {
   stopLanShare: () => Promise<boolean>;
 
   createNote: (payload?: { title?: string; content?: string }) => Promise<NotebookEntry>;
-  updateNote: (payload: { id: string; title?: string; content?: string }) => Promise<NotebookEntry[]>;
+  updateNote: (payload: {
+    id: string;
+    title?: string;
+    content?: string;
+    images?: string[];
+    reminderAt?: number | null;
+    dailyReminderTime?: string | null;
+    lastReminderFiredDate?: string;
+  }) => Promise<NotebookEntry[]>;
   toggleNotePin: (id: string) => Promise<NotebookEntry[]>;
   deleteNote: (id: string) => Promise<NotebookEntry[]>;
   exportNoteMarkdown: (note: NotebookEntry) => Promise<boolean>;
@@ -95,8 +109,46 @@ export interface IslandBridgeApi {
 
   copyClipboardItem: (id: string) => Promise<boolean>;
   toggleClipboardPin: (id: string) => Promise<ClipboardItem[]>;
+  setClipboardCategory: (
+    id: string,
+    category: Exclude<ClipboardCategory, 'all'>,
+  ) => Promise<ClipboardItem[]>;
   removeClipboardItem: (id: string) => Promise<ClipboardItem[]>;
   clearClipboardHistory: () => Promise<ClipboardItem[]>;
+
+  pickAndAddBookmarks: (type: 'file' | 'folder', folder: BookmarkFolder) => Promise<BookmarkItem[]>;
+  addBookmarkPaths: (paths: string[], folder?: BookmarkFolder) => Promise<BookmarkItem[]>;
+  setBookmarkFolder: (id: string, folder: BookmarkFolder) => Promise<BookmarkItem[]>;
+  removeBookmark: (id: string) => Promise<BookmarkItem[]>;
+  openBookmark: (targetPath: string) => Promise<boolean>;
+  revealBookmark: (targetPath: string) => Promise<boolean>;
+
+  pickPdfToolFiles: (kind: 'images' | 'pdf' | 'pdfs' | 'office') => Promise<string[]>;
+  imagesToPdf: (paths: string[]) => Promise<PdfToolResult>;
+  mergePdfs: (paths: string[]) => Promise<PdfToolResult>;
+  splitPdf: (pdfPath: string, rangeExpr: string) => Promise<PdfToolResult>;
+  reorderRotatePdf: (
+    pdfPath: string,
+    pageOrderExpr: string,
+    rotateDeg: number,
+  ) => Promise<PdfToolResult>;
+  optimizePdf: (pdfPath: string) => Promise<PdfToolResult>;
+  officeToPdf: (officePath: string) => Promise<PdfToolResult>;
+
+  capturePrimaryDesktop: () => Promise<string | null>;
+  listScreenSources: () => Promise<ScreenSourceInfo[]>;
+  prepareScreenRecording: (sourceId: string, withSystemAudio: boolean) => Promise<boolean>;
+  saveAnnotatedImage: (payload: {
+    dataUrl: string;
+    copyToClipboard?: boolean;
+    saveToDesktop?: boolean;
+  }) => Promise<{ savedPath: string | null; copied: boolean }>;
+  pinImageOnDesktop: (payload: { dataUrl: string; title?: string }) => Promise<boolean>;
+  saveScreenRecording: (payload: {
+    base64Video: string;
+    ext?: 'mp4' | 'webm';
+  }) => Promise<string | null>;
+  pickCustomSkinImage: () => Promise<string | null>;
 
   addMeeting: (payload: {
     title: string;
@@ -122,11 +174,24 @@ export interface IslandBridgeApi {
 
   refreshAiMonitor: () => Promise<AiMonitorSnapshot>;
   triggerTestAiRequest: () => Promise<{ agent: AiAgentSession; alert: AiAlertEvent }>;
+  respondToAiAlert: (payload: {
+    alertId: string;
+    decision: 'approved' | 'denied' | 'replied';
+    replyText?: string;
+  }) => Promise<{ snapshot: AiMonitorSnapshot; delivery: 'webhook' | 'web-ai' | 'clipboard-focused' | 'clipboard' }>;
   dismissAiAlert: (id: string) => Promise<AiMonitorSnapshot>;
   dismissActiveAiAlert: () => Promise<boolean>;
+  nextAiAlert: () => Promise<AiMonitorSnapshot>;
+  focusAiAgent: (payload: { appTarget?: string; tabUrl?: string; pid?: number }) => Promise<boolean>;
   clearAiAlerts: () => Promise<AiMonitorSnapshot>;
   markAllAiAlertsRead: () => Promise<AiMonitorSnapshot>;
   removeAiAgent: (id: string) => Promise<AiMonitorSnapshot>;
+
+  getCompanionStatus: () => Promise<CompanionStatus>;
+  openBundledExtension: () => Promise<{ ok: boolean; extensionDir: string; message: string }>;
+  installOsCompanionTools: () => Promise<{ ok: boolean; message: string }>;
+  openAudioCaptureSettings: () => Promise<boolean>;
+  installAiCliHooks: () => Promise<{ ok: boolean; installed: string[]; message: string }>;
 
   pushActivity: (input: ActivityPayloadInput) => Promise<LiveActivity>;
   dismissActivity: (id: string) => Promise<boolean>;
@@ -152,6 +217,8 @@ export interface IslandBridgeApi {
   onActivities: (cb: (activities: LiveActivity[]) => void) => () => void;
   onShelf: (cb: (shelf: ShelfFileItem[]) => void) => () => void;
   onClipboard: (cb: (items: ClipboardItem[]) => void) => () => void;
+  onBookmarks: (cb: (items: BookmarkItem[]) => void) => () => void;
+  onQuickPasteShortcut: (cb: () => void) => () => void;
   onLanShare: (cb: (session: LanShareSession | null) => void) => () => void;
   onPlugins: (cb: (plugins: PluginDefinition[]) => void) => () => void;
   onSettings: (cb: (settings: IslandSettings) => void) => () => void;
@@ -223,8 +290,39 @@ const api: IslandBridgeApi = {
 
   copyClipboardItem: (id) => ipcRenderer.invoke(IPC_CHANNELS.CLIP_COPY_ITEM, id),
   toggleClipboardPin: (id) => ipcRenderer.invoke(IPC_CHANNELS.CLIP_TOGGLE_PIN, id),
+  setClipboardCategory: (id, category) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CLIP_SET_CATEGORY, { id, category }),
   removeClipboardItem: (id) => ipcRenderer.invoke(IPC_CHANNELS.CLIP_REMOVE_ITEM, id),
   clearClipboardHistory: () => ipcRenderer.invoke(IPC_CHANNELS.CLIP_CLEAR),
+
+  pickAndAddBookmarks: (type, folder) =>
+    ipcRenderer.invoke(IPC_CHANNELS.BOOKMARKS_PICK_ADD, { type, folder }),
+  addBookmarkPaths: (paths, folder) =>
+    ipcRenderer.invoke(IPC_CHANNELS.BOOKMARKS_ADD_PATHS, { paths, folder }),
+  setBookmarkFolder: (id, folder) =>
+    ipcRenderer.invoke(IPC_CHANNELS.BOOKMARKS_SET_FOLDER, { id, folder }),
+  removeBookmark: (id) => ipcRenderer.invoke(IPC_CHANNELS.BOOKMARKS_REMOVE, id),
+  openBookmark: (targetPath) => ipcRenderer.invoke(IPC_CHANNELS.BOOKMARKS_OPEN, targetPath),
+  revealBookmark: (targetPath) => ipcRenderer.invoke(IPC_CHANNELS.BOOKMARKS_REVEAL, targetPath),
+
+  pickPdfToolFiles: (kind) => ipcRenderer.invoke(IPC_CHANNELS.PDF_PICK_FILES, kind),
+  imagesToPdf: (paths) => ipcRenderer.invoke(IPC_CHANNELS.PDF_IMAGES_TO_PDF, paths),
+  mergePdfs: (paths) => ipcRenderer.invoke(IPC_CHANNELS.PDF_MERGE, paths),
+  splitPdf: (pdfPath, rangeExpr) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PDF_SPLIT, { pdfPath, rangeExpr }),
+  reorderRotatePdf: (pdfPath, pageOrderExpr, rotateDeg) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PDF_REORDER_ROTATE, { pdfPath, pageOrderExpr, rotateDeg }),
+  optimizePdf: (pdfPath) => ipcRenderer.invoke(IPC_CHANNELS.PDF_OPTIMIZE, pdfPath),
+  officeToPdf: (officePath) => ipcRenderer.invoke(IPC_CHANNELS.PDF_OFFICE_TO_PDF, officePath),
+
+  capturePrimaryDesktop: () => ipcRenderer.invoke(IPC_CHANNELS.SCREEN_CAPTURE_DESKTOP),
+  listScreenSources: () => ipcRenderer.invoke(IPC_CHANNELS.SCREEN_LIST_SOURCES),
+  prepareScreenRecording: (sourceId, withSystemAudio) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SCREEN_PREPARE_RECORDING, { sourceId, withSystemAudio }),
+  saveAnnotatedImage: (payload) => ipcRenderer.invoke(IPC_CHANNELS.SCREEN_SAVE_ANNOTATED, payload),
+  pinImageOnDesktop: (payload) => ipcRenderer.invoke(IPC_CHANNELS.SCREEN_PIN_IMAGE, payload),
+  saveScreenRecording: (payload) => ipcRenderer.invoke(IPC_CHANNELS.SCREEN_SAVE_RECORDING, payload),
+  pickCustomSkinImage: () => ipcRenderer.invoke(IPC_CHANNELS.SKIN_PICK_CUSTOM_IMAGE),
 
   addMeeting: (payload) => ipcRenderer.invoke(IPC_CHANNELS.CALENDAR_ADD_MEETING, payload),
   removeMeeting: (id) => ipcRenderer.invoke(IPC_CHANNELS.CALENDAR_REMOVE_MEETING, id),
@@ -246,11 +344,20 @@ const api: IslandBridgeApi = {
 
   refreshAiMonitor: () => ipcRenderer.invoke(IPC_CHANNELS.AI_REFRESH),
   triggerTestAiRequest: () => ipcRenderer.invoke(IPC_CHANNELS.AI_TEST_REQUEST),
+  respondToAiAlert: (payload) => ipcRenderer.invoke(IPC_CHANNELS.AI_RESPOND_ALERT, payload),
   dismissAiAlert: (id) => ipcRenderer.invoke(IPC_CHANNELS.AI_DISMISS_ALERT, id),
   dismissActiveAiAlert: () => ipcRenderer.invoke(IPC_CHANNELS.AI_DISMISS_ACTIVE_ALERT),
+  nextAiAlert: () => ipcRenderer.invoke(IPC_CHANNELS.AI_NEXT_ALERT),
+  focusAiAgent: (payload) => ipcRenderer.invoke(IPC_CHANNELS.AI_FOCUS_AGENT, payload),
   clearAiAlerts: () => ipcRenderer.invoke(IPC_CHANNELS.AI_CLEAR_ALERTS),
   markAllAiAlertsRead: () => ipcRenderer.invoke(IPC_CHANNELS.AI_MARK_ALL_READ),
   removeAiAgent: (id) => ipcRenderer.invoke(IPC_CHANNELS.AI_REMOVE_AGENT, id),
+
+  getCompanionStatus: () => ipcRenderer.invoke(IPC_CHANNELS.COMPANION_GET_STATUS),
+  openBundledExtension: () => ipcRenderer.invoke(IPC_CHANNELS.COMPANION_OPEN_EXTENSION),
+  installOsCompanionTools: () => ipcRenderer.invoke(IPC_CHANNELS.COMPANION_INSTALL_OS_TOOLS),
+  openAudioCaptureSettings: () => ipcRenderer.invoke(IPC_CHANNELS.COMPANION_OPEN_AUDIO_SETTINGS),
+  installAiCliHooks: () => ipcRenderer.invoke(IPC_CHANNELS.COMPANION_INSTALL_AI_HOOKS),
 
   pushActivity: (input) => ipcRenderer.invoke(IPC_CHANNELS.ACTIVITY_PUSH, input),
   dismissActivity: (id) => ipcRenderer.invoke(IPC_CHANNELS.ACTIVITY_DISMISS, id),
@@ -279,6 +386,8 @@ const api: IslandBridgeApi = {
   onActivities: (cb) => subscribe(IPC_CHANNELS.ACTIVITIES_UPDATE, cb),
   onShelf: (cb) => subscribe(IPC_CHANNELS.SHELF_UPDATE, cb),
   onClipboard: (cb) => subscribe(IPC_CHANNELS.CLIPBOARD_UPDATE, cb),
+  onBookmarks: (cb) => subscribe(IPC_CHANNELS.BOOKMARKS_UPDATE, cb),
+  onQuickPasteShortcut: (cb) => subscribe(IPC_CHANNELS.QUICK_PASTE_SHORTCUT, () => cb()),
   onLanShare: (cb) => subscribe(IPC_CHANNELS.LAN_SHARE_UPDATE, cb),
   onPlugins: (cb) => subscribe(IPC_CHANNELS.PLUGINS_UPDATE, cb),
   onSettings: (cb) => subscribe(IPC_CHANNELS.SETTINGS_UPDATE_EVENT, cb),

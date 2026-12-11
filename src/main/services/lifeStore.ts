@@ -32,6 +32,10 @@ export class LifeStoreService {
         ...parsed,
         vietQr: { ...DEFAULT_LIFE_DATA.vietQr, ...(parsed.vietQr ?? {}) },
         wifiProfile: { ...DEFAULT_LIFE_DATA.wifiProfile, ...(parsed.wifiProfile ?? {}) },
+        waterGarden: {
+          ...structuredClone(DEFAULT_LIFE_DATA.waterGarden),
+          ...(parsed.waterGarden ?? {}),
+        },
       };
     } catch {
       this.state = structuredClone(DEFAULT_LIFE_DATA);
@@ -47,6 +51,9 @@ export class LifeStoreService {
       wifiProfile: patch.wifiProfile
         ? { ...this.state.wifiProfile, ...patch.wifiProfile }
         : this.state.wifiProfile,
+      waterGarden: patch.waterGarden
+        ? { ...this.state.waterGarden, ...patch.waterGarden }
+        : this.state.waterGarden,
     };
     await this.save();
     this.emit();

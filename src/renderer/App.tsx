@@ -4,6 +4,7 @@ import {
   BellRing,
   BookOpen,
   Bot,
+  Check,
   ChevronUp,
   Clock,
   Cpu,
@@ -38,6 +39,7 @@ import type {
   AiMonitorSnapshot,
   AudioOutputDevice,
   BluetoothDeviceInfo,
+  BookmarkItem,
   CalendarMeeting,
   ClipboardItem,
   DisplayDescriptor,
@@ -56,6 +58,7 @@ import type {
   SmartAlarmEntry,
   SystemTelemetry,
   ToolsSubTab,
+  VisualizerTheme,
   VoiceMemoEntry,
   WeatherInfo,
 } from '../shared/types';
@@ -64,6 +67,7 @@ import { getIslandBridge } from './bridge';
 import { AiMonitorPanel } from './components/AiMonitorPanel';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { FocusPanel } from './components/FocusPanel';
+import { type PetMood } from './components/IslandPet';
 import { IslandPillView } from './components/IslandPillView';
 import { LifePanel, type MultiTimerItem, type SoftboxState } from './components/LifePanel';
 import { MediaPanel } from './components/MediaPanel';
@@ -85,7 +89,7 @@ import { processImageDataUrl } from './utils/imageProcessor';
 const GEOMETRY_BY_MODE: Record<IslandMode, IslandGeometryTarget> = {
   idle: { width: 280, height: 36, radius: 18 },
   compact: { width: 404, height: 42, radius: 21 },
-  expanded: { width: 760, height: 424, radius: 32 },
+  expanded: { width: 796, height: 432, radius: 32 },
 };
 
 const EMPTY_AI_MONITOR: AiMonitorSnapshot = {
@@ -93,6 +97,7 @@ const EMPTY_AI_MONITOR: AiMonitorSnapshot = {
   agents: [],
   alerts: [],
   activeAlert: null,
+  queuedAlertCount: 0,
   totalRequests: 0,
   lastScanAt: 0,
 };
@@ -113,6 +118,8 @@ export function App() {
   const rafRef = useRef<number>(0);
   const volumeHudTimerRef = useRef<number | null>(null);
   const bellRepeatTimerRef = useRef<number | null>(null);
+  const lastTingTsRef = useRef<number>(0);
+  const queuedChimeTimersRef = useRef<number[]>([]);
   const scaleRef = useRef<number>(1);
 
   const [expanded, setExpanded] = useState(false);
@@ -154,6 +161,7 @@ export function App() {
   const [aiMonitor, setAiMonitor] = useState<AiMonitorSnapshot>(EMPTY_AI_MONITOR);
   const [shelf, setShelf] = useState<ShelfFileItem[]>([]);
   const [clipboardItems, setClipboardItems] = useState<ClipboardItem[]>([]);
+  const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
   const [displays, setDisplays] = useState<DisplayDescriptor[]>([]);
   const [plugins, setPlugins] = useState<PluginDefinition[]>([]);
   const [lanShare, setLanShare] = useState<LanShareSession | null>(null);
@@ -169,6 +177,21 @@ export function App() {
   const [softbox, setSoftbox] = useState<SoftboxState>({ active: false, tone: 'warm', brightness: 85 });
   const [multiTimers, setMultiTimers] = useState<MultiTimerItem[]>([]);
   const [ringingAlarm, setRingingAlarm] = useState<SmartAlarmEntry | null>(null);
+  const [petCelebrateUntil, setPetCelebrateUntil] = useState<number>(0);
+
+  // Screen Recorder (lives in App so recording continues while Island is collapsed)
+  const [screenRecActive, setScreenRecActive] = useState(false);
+  const [screenRecSecs, setScreenRecSecs] = useState(0);
+  const screenRecorderRef = useRef<MediaRecorder | null>(null);
+  const screenRecStreamsRef = useRef<MediaStream[]>([]);
+  const screenRecChunksRef = useRef<Blob[]>([]);
+  const screenRecTimerRef = useRef<number | null>(null);
+  const lastWaterNudgeRef = useRef<number>(Date.now());
+  const firedNoteRemindersRef = useRef<Set<string>>(new Set());
+
+  const triggerPetCelebrate = useCallback((durationMs = 4500) => {
+    setPetCelebrateUntil(Date.now() + durationMs);
+  }, []);
 
   const [ambientLevels, setAmbientLevels] = useState<Record<AmbientChannel, number>>({
     rain: 0,
@@ -218,14 +241,22 @@ export function App() {
     () =>
       aiMonitor.agents.find(
         (a) =>
-          (a.source === 'webhook' &&
-            (a.status === 'running' || a.status === 'thinking' || a.status === 'waiting')) ||
+          a.status === 'thinking' ||
+          a.status === 'waiting' ||
+          (a.source === 'webhook' && a.status === 'running') ||
           (a.category === 'local-llm' && Boolean(a.model) && a.status === 'running'),
       ) ?? null,
     [aiMonitor.agents],
   );
   const isAiFlashing = Boolean(activeAiAlert && activeAiAlert.flash && settings.aiFlashEnabled);
   const mediaActive = media.state === 'playing' && Boolean(media.title);
+  const todayWaterPct = useMemo(() => {
+    const d = new Date(nowMs);
+    const p = (n: number) => String(n).padStart(2, '0');
+    const key = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    const ml = life.waterGarden?.logsByDate?.[key] ?? 0;
+    return Math.min(100, Math.round((ml / Math.max(250, life.waterGarden?.goalMl ?? 2000)) * 100));
+  }, [life.waterGarden, nowMs]);
   const heavyNetwork =
     (telemetry?.netRxBytesPerSec ?? 0) >= 256_000 || (telemetry?.netTxBytesPerSec ?? 0) >= 256_000;
 
@@ -259,6 +290,7 @@ export function App() {
     if (expanded || dragOver || cmdOpen) return 'expanded';
     if (
       ringingAlarm !== null ||
+      screenRecActive ||
       activeAiAlert !== null ||
       breathingSecs > 0 ||
       softbox.active ||
@@ -279,6 +311,7 @@ export function App() {
     dragOver,
     cmdOpen,
     ringingAlarm,
+    screenRecActive,
     activeAiAlert,
     breathingSecs,
     softbox.active,
@@ -292,6 +325,13 @@ export function App() {
     heavyNetwork,
   ]);
 
+  const petMood: PetMood = useMemo(() => {
+    if (nowMs < petCelebrateUntil || activeAiAlert?.status === 'done') return 'celebrate';
+    if (busyAiAgent || mediaActive || timerRunning || screenRecActive) return 'working';
+    if (effectiveMode === 'idle') return 'sleeping';
+    return 'idle';
+  }, [nowMs, petCelebrateUntil, activeAiAlert?.status, busyAiAgent, mediaActive, timerRunning, screenRecActive, effectiveMode]);
+
   const effectiveModeRef = useRef<IslandMode>(effectiveMode);
   effectiveModeRef.current = effectiveMode;
   const accentPalette = THEME_ACCENT_HEX[settings.theme];
@@ -304,15 +344,17 @@ export function App() {
       const h = spring.height.value * scale;
       const r = spring.radius.value * scale;
       const pad = moving ? 1.5 : 0;
-      const stageW = window.innerWidth || 860;
+      const stageW = window.innerWidth || 880;
+      const topPad = settingsRef.current.displayStyle === 'notch' ? 0 : 6;
       const x = Math.max(0, (stageW - w) / 2 - pad);
-      const y = Math.max(0, 6 - pad);
+      const y = Math.max(0, topPad - pad);
       bridge.reportIslandBounds({
         x,
         y,
         width: w + pad * 2,
         height: h + pad * 2,
         radius: Number((r + pad).toFixed(1)),
+        flatTop: settingsRef.current.displayStyle === 'notch',
       });
     },
     [bridge],
@@ -329,6 +371,7 @@ export function App() {
       width: rect.width,
       height: rect.height,
       radius: scaledRadius,
+      flatTop: settingsRef.current.displayStyle === 'notch',
     });
   }, [bridge]);
 
@@ -407,16 +450,39 @@ export function App() {
       kickSpring({ width: 440, height: 52, radius: 26 }, 80);
       return;
     }
+    if (screenRecActive) {
+      kickSpring({ width: 410, height: 44, radius: 22 }, 70);
+      return;
+    }
     if (activeAiAlert) {
-      kickSpring({ width: 492, height: 56, radius: 28 }, 118);
+      kickSpring(
+        activeAiAlert.actionable
+          ? { width: 548, height: 58, radius: 29 }
+          : { width: 492, height: 56, radius: 28 },
+        118,
+      );
+      return;
+    }
+    if (effectiveMode === 'idle' && settings.displayStyle === 'notch') {
+      kickSpring({ width: 448, height: 34, radius: 16 }, -15);
       return;
     }
     kickSpring(GEOMETRY_BY_MODE[effectiveMode], -22);
-  }, [effectiveMode, breathingPhase, softbox.active, ringingAlarm, activeAiAlert, kickSpring]);
+  }, [
+    effectiveMode,
+    breathingPhase,
+    softbox.active,
+    ringingAlarm,
+    screenRecActive,
+    activeAiAlert,
+    settings.displayStyle,
+    kickSpring,
+  ]);
 
   useEffect(() => {
-    window.setTimeout(reportBoundsNow, 60);
-  }, [settings.scale, reportBoundsNow]);
+    const id = window.setTimeout(reportBoundsNow, 60);
+    return () => window.clearTimeout(id);
+  }, [settings.scale, settings.displayStyle, reportBoundsNow]);
 
   // Initial state & Main -> Renderer subscriptions
   useEffect(() => {
@@ -441,6 +507,7 @@ export function App() {
       if (snapshot.aiMonitor) setAiMonitor(snapshot.aiMonitor);
       setShelf(snapshot.shelf);
       setClipboardItems(snapshot.clipboard);
+      setBookmarks(snapshot.bookmarks ?? []);
       setDisplays(snapshot.displays);
       setPlugins(snapshot.plugins);
       setLanShare(snapshot.lanShare);
@@ -477,6 +544,12 @@ export function App() {
       }),
       bridge.onShelf(setShelf),
       bridge.onClipboard(setClipboardItems),
+      bridge.onBookmarks(setBookmarks),
+      bridge.onQuickPasteShortcut(() => {
+        setActiveTab('tools');
+        setToolsSubTab('clip');
+        setExpanded(true);
+      }),
       bridge.onLanShare(setLanShare),
       bridge.onPlugins(setPlugins),
       bridge.onSettings(setSettings),
@@ -487,7 +560,24 @@ export function App() {
           bellRepeatTimerRef.current = null;
         }
         if (alert.sound && settingsRef.current.aiBellEnabled) {
-          ambientSynth.playTingTing();
+          // Space consecutive Ting-Ting chimes cleanly by 680ms so 2-3 rapid task alerts ALL ring distinctly!
+          const now = Date.now();
+          const gap = now - lastTingTsRef.current;
+          if (gap >= 680) {
+            lastTingTsRef.current = now;
+            ambientSynth.playTingTing();
+          } else if (queuedChimeTimersRef.current.length < 4) {
+            const delay = Math.max(200, 680 - gap) + queuedChimeTimersRef.current.length * 680;
+            lastTingTsRef.current = now + delay;
+            const tid = window.setTimeout(() => {
+              queuedChimeTimersRef.current = queuedChimeTimersRef.current.filter((id) => id !== tid);
+              if (settingsRef.current.aiBellEnabled) {
+                ambientSynth.playTingTing();
+              }
+            }, delay);
+            queuedChimeTimersRef.current.push(tid);
+          }
+
           if (alert.status === 'waiting' || alert.status === 'error') {
             bellRepeatTimerRef.current = window.setTimeout(() => {
               bellRepeatTimerRef.current = null;
@@ -497,14 +587,22 @@ export function App() {
               ) {
                 ambientSynth.playTingTing();
               }
-            }, 3400);
+            }, 3800);
           }
+        }
+        if (alert.status === 'done') {
+          triggerPetCelebrate(5500);
         }
         if (alert.flash && settingsRef.current.aiFlashEnabled) {
           if (effectiveModeRef.current === 'expanded') {
             kickSpring(GEOMETRY_BY_MODE.expanded, 75);
           } else {
-            kickSpring({ width: 492, height: 56, radius: 28 }, 135);
+            kickSpring(
+              alert.actionable
+                ? { width: 560, height: 58, radius: 29 }
+                : { width: 510, height: 56, radius: 28 },
+              135,
+            );
           }
         }
       }),
@@ -528,8 +626,12 @@ export function App() {
       }
       if (volumeHudTimerRef.current) window.clearTimeout(volumeHudTimerRef.current);
       if (bellRepeatTimerRef.current) window.clearTimeout(bellRepeatTimerRef.current);
+      queuedChimeTimersRef.current.forEach((tid) => window.clearTimeout(tid));
+      queuedChimeTimersRef.current = [];
+      if (screenRecTimerRef.current) window.clearInterval(screenRecTimerRef.current);
+      screenRecStreamsRef.current.forEach((s) => s.getTracks().forEach((tr) => tr.stop()));
     };
-  }, [bridge, kickSpring, reportBoundsNow]);
+  }, [bridge, kickSpring, reportBoundsNow, triggerPetCelebrate]);
 
   // Clock, alarms, multi-timers, breathing, lyrics & focus timer loops
   useEffect(() => {
@@ -551,6 +653,58 @@ export function App() {
       alarms: life.alarms.map((a) => (a.id === due.id ? { ...a, fired: true } : a)),
     });
   }, [life.alarms, nowMs, bridge]);
+
+  // Daily Note Reminders & Water Garden gentle nudges
+  useEffect(() => {
+    const d = new Date(nowMs);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const hhmm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const todayStr = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+    for (const note of notes) {
+      const fireKey = `${note.id}:${todayStr}:${hhmm}`;
+      if (
+        note.dailyReminderTime === hhmm &&
+        note.lastReminderFiredDate !== todayStr &&
+        !firedNoteRemindersRef.current.has(fireKey)
+      ) {
+        firedNoteRemindersRef.current.add(fireKey);
+        ambientSynth.playChime();
+        void bridge.updateNote({ id: note.id, lastReminderFiredDate: todayStr });
+        void bridge.pushActivity({
+          id: `note-rem-${note.id}`,
+          title: t(`Nhắc ghi chú: ${note.title}`, `Note Reminder: ${note.title}`),
+          subtitle: note.content.replace(/\s+/g, ' ').slice(0, 90),
+          source: t('Ghi chú', 'Notes'),
+          severity: 'warning',
+          priority: 90,
+          ttlMs: 9000,
+        });
+      }
+    }
+
+    const wg = life.waterGarden;
+    if (wg?.remindEnabled && todayWaterPct < 100) {
+      const intervalMs = Math.max(20, wg.remindIntervalMin || 60) * 60_000;
+      const lastRef = Math.max(wg.lastDrinkAt || 0, lastWaterNudgeRef.current);
+      if (nowMs - lastRef >= intervalMs) {
+        lastWaterNudgeRef.current = nowMs;
+        void bridge.pushActivity({
+          id: 'water-nudge',
+          title: t('Đến giờ uống nước tưới cây!', 'Time to hydrate & water your plant!'),
+          subtitle: t(
+            `Hôm nay đạt ${todayWaterPct}% mục tiêu (${wg.logsByDate[todayStr] ?? 0}/${wg.goalMl} ml)`,
+            `Today: ${todayWaterPct}% (${wg.logsByDate[todayStr] ?? 0}/${wg.goalMl} ml)`,
+          ),
+          source: t('Vườn nước', 'Water Garden'),
+          severity: 'info',
+          progress: todayWaterPct,
+          priority: 72,
+          ttlMs: 8000,
+        });
+      }
+    }
+  }, [notes, life.waterGarden, todayWaterPct, nowMs, bridge, t]);
 
   useEffect(() => {
     if (!multiTimers.some((item) => item.running)) return;
@@ -758,6 +912,7 @@ export function App() {
     const paths = files.map((f) => bridge.getPathForFile(f)).filter((p): p is string => Boolean(p));
     if (paths.length > 0) {
       await bridge.addShelfPaths(paths);
+      triggerPetCelebrate(3500);
       kickSpring(GEOMETRY_BY_MODE.expanded, 160);
       await bridge.pushActivity({
         id: 'shelf-drop-toast',
@@ -862,6 +1017,285 @@ export function App() {
     void bridge.dismissActiveAiAlert();
   }, [bridge, playClick]);
 
+  const handleRespondAiAlert = useCallback(
+    (alertId: string, decision: 'approved' | 'denied') => {
+      playClick();
+      ambientSynth.stopTingTing();
+      if (bellRepeatTimerRef.current) {
+        window.clearTimeout(bellRepeatTimerRef.current);
+        bellRepeatTimerRef.current = null;
+      }
+      if (decision === 'approved') triggerPetCelebrate(3200);
+      void bridge.respondToAiAlert({ alertId, decision });
+    },
+    [bridge, playClick, triggerPetCelebrate],
+  );
+
+  const handleNextAiAlert = useCallback(() => {
+    playClick();
+    void bridge.nextAiAlert();
+  }, [bridge, playClick]);
+
+  const handleFocusAiAgent = useCallback(
+    (payload: { appTarget?: string; tabUrl?: string; pid?: number }) => {
+      playClick();
+      void bridge.focusAiAgent(payload);
+    },
+    [bridge, playClick],
+  );
+
+  const handleCycleVisualizerTheme = useCallback(() => {
+    const order: VisualizerTheme[] = ['equalizer', 'neon', 'aurora', 'waveform'];
+    const next = order[(order.indexOf(settingsRef.current.visualizerTheme) + 1) % order.length];
+    void bridge.updateSettings({ visualizerTheme: next });
+  }, [bridge]);
+
+  const stopScreenRecording = useCallback(() => {
+    if (screenRecTimerRef.current) {
+      window.clearInterval(screenRecTimerRef.current);
+      screenRecTimerRef.current = null;
+    }
+    setScreenRecActive(false);
+    setScreenRecSecs(0);
+    const rec = screenRecorderRef.current;
+    if (rec && rec.state !== 'inactive') {
+      rec.stop();
+    }
+  }, []);
+
+  const startScreenRecording = useCallback(
+    async (sourceId: string, withSystemAudio: boolean, withMic: boolean) => {
+      try {
+        await bridge.prepareScreenRecording(sourceId, withSystemAudio);
+
+        const videoTrackConstraints: MediaTrackConstraints = {
+          width: { ideal: 1920, max: 1920 },
+          height: { ideal: 1080, max: 1080 },
+          frameRate: { ideal: 30, max: 30 },
+        };
+
+        let desktopStream: MediaStream;
+        try {
+          desktopStream = await navigator.mediaDevices.getDisplayMedia({
+            video: videoTrackConstraints,
+            audio: withSystemAudio,
+          });
+        } catch {
+          // Fallback without desktop loopback audio if OS/driver rejects audio loopback
+          await bridge.prepareScreenRecording(sourceId, false);
+          desktopStream = await navigator.mediaDevices.getDisplayMedia({
+            video: videoTrackConstraints,
+            audio: false,
+          });
+        }
+
+        const streams: MediaStream[] = [desktopStream];
+        const tracks: MediaStreamTrack[] = [...desktopStream.getVideoTracks()];
+        const audioTracks = [...desktopStream.getAudioTracks()];
+
+        // Cross-OS smart fallback: if OS loopback returned no audio track (e.g., older macOS < 13),
+        // automatically attach an installed virtual loopback input (BlackHole / Loopback / Monitor)
+        if (withSystemAudio && audioTracks.length === 0) {
+          try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const loopbackInput = devices.find(
+              (d) =>
+                d.kind === 'audioinput' &&
+                /blackhole|loopback|soundflower|vb-cable|monitor of|stereo mix/i.test(d.label),
+            );
+            if (loopbackInput) {
+              const virtualStream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                  deviceId: { exact: loopbackInput.deviceId },
+                  echoCancellation: false,
+                  noiseSuppression: false,
+                  autoGainControl: false,
+                },
+                video: false,
+              });
+              streams.push(virtualStream);
+              audioTracks.push(...virtualStream.getAudioTracks());
+            }
+          } catch {
+            // Proceed cleanly with video (and mic if enabled)
+          }
+        }
+
+        if (withMic) {
+          try {
+            const micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+            streams.push(micStream);
+            audioTracks.push(...micStream.getAudioTracks());
+          } catch {
+            // Proceed without mic if unavailable
+          }
+        }
+
+        let audioCtx: AudioContext | null = null;
+        if (audioTracks.length > 0) {
+          // Route loopback / mic audio through Web Audio mixer with an inaudible keep-alive clock
+          // so Windows WASAPI silent loopback never stalls Chromium's WebM MediaRecorder muxer!
+          audioCtx = new AudioContext();
+          if (audioCtx.state === 'suspended') {
+            await audioCtx.resume().catch(() => undefined);
+          }
+          const dest = audioCtx.createMediaStreamDestination();
+          for (const at of audioTracks) {
+            const src = audioCtx.createMediaStreamSource(new MediaStream([at]));
+            src.connect(dest);
+          }
+          const silentClock = audioCtx.createOscillator();
+          const silentGain = audioCtx.createGain();
+          silentGain.gain.value = 0.0001;
+          silentClock.connect(silentGain).connect(dest);
+          silentClock.start();
+          // Wait until Web Audio hardware clock starts pumping PCM frames (cold AudioContext init)
+          const t0 = performance.now();
+          while (audioCtx.currentTime < 0.05 && performance.now() - t0 < 450) {
+            await new Promise((r) => window.setTimeout(r, 25));
+          }
+          tracks.push(...dest.stream.getAudioTracks());
+        }
+
+        // Warm up desktop video track until frame #1 arrives from WGC capturer (prevents 0-byte cold WebM)
+        const warmupVideo = document.createElement('video');
+        warmupVideo.muted = true;
+        warmupVideo.playsInline = true;
+        warmupVideo.srcObject = desktopStream;
+        await Promise.race([
+          warmupVideo.play().then(
+            () =>
+              new Promise<void>((resolve) => {
+                if (warmupVideo.readyState >= 2) resolve();
+                else warmupVideo.addEventListener('loadeddata', () => resolve(), { once: true });
+              }),
+          ),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 450)),
+        ]).catch(() => undefined);
+        warmupVideo.srcObject = null;
+
+        const combined = new MediaStream(tracks);
+        const hasAudio = combined.getAudioTracks().length > 0;
+        const mimeCandidates = hasAudio
+          ? ['video/mp4;codecs=avc1,opus', 'video/webm;codecs=vp9,opus', 'video/webm']
+          : ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+        const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
+        const isMp4 = mimeType.startsWith('video/mp4');
+
+        screenRecChunksRef.current = [];
+        screenRecStreamsRef.current = streams;
+
+        let finalized = false;
+        const finalizeRecording = () => {
+          if (finalized) return;
+          finalized = true;
+          streams.forEach((s) => s.getTracks().forEach((tr) => tr.stop()));
+          screenRecStreamsRef.current = [];
+          void audioCtx?.close();
+          const blob = new Blob(screenRecChunksRef.current, { type: mimeType || 'video/webm' });
+          if (blob.size === 0) {
+            void bridge.pushActivity({
+              id: 'screen-rec-empty',
+              title: t('Video quay chưa có dữ liệu', 'Recorded video was empty'),
+              subtitle: t('Hãy quay ít nhất 1 giây trước khi bấm Dừng', 'Record for at least 1 second before stopping'),
+              source: t('Quay màn hình', 'Recorder'),
+              severity: 'warning',
+              priority: 82,
+              ttlMs: 4500,
+            });
+            return;
+          }
+          const reader = new FileReader();
+          reader.onloadend = async () => {
+            const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+            if (dataUrl) {
+              const saved = await bridge.saveScreenRecording({
+                base64Video: dataUrl,
+                ext: isMp4 ? 'mp4' : 'webm',
+              });
+              if (saved) {
+                triggerPetCelebrate(4000);
+                void bridge.pushActivity({
+                  id: 'screen-rec-done',
+                  title: t('Đã lưu video quay màn hình', 'Screen recording saved'),
+                  subtitle: saved.split(/[\\/]/).pop() || saved,
+                  source: t('Quay màn hình', 'Recorder'),
+                  severity: 'success',
+                  progress: 100,
+                  priority: 88,
+                  ttlMs: 6500,
+                });
+              }
+            }
+          };
+          reader.readAsDataURL(blob);
+        };
+
+        const createRecorder = () => {
+          try {
+            return mimeType
+              ? new MediaRecorder(combined, { mimeType, videoBitsPerSecond: 3_500_000 })
+              : new MediaRecorder(combined);
+          } catch {
+            return new MediaRecorder(combined);
+          }
+        };
+
+        let restartingCold = false;
+        const attachRecorder = (rec: MediaRecorder) => {
+          screenRecorderRef.current = rec;
+          rec.ondataavailable = (ev) => {
+            if (ev.data.size > 0) screenRecChunksRef.current.push(ev.data);
+          };
+          rec.onstop = () => {
+            if (restartingCold) {
+              restartingCold = false;
+              const fresh = createRecorder();
+              attachRecorder(fresh);
+              fresh.start(500);
+              return;
+            }
+            finalizeRecording();
+          };
+        };
+
+        const recorder = createRecorder();
+        attachRecorder(recorder);
+        recorder.start(500);
+
+        // Cold-start self-heal: if OS WGC/loopback stalled on frame 0, seamlessly re-arm once on warmed stream
+        window.setTimeout(() => {
+          const cur = screenRecorderRef.current;
+          if (
+            cur === recorder &&
+            cur.state === 'recording' &&
+            screenRecChunksRef.current.length === 0
+          ) {
+            restartingCold = true;
+            cur.stop();
+          }
+        }, 900);
+        setScreenRecActive(true);
+        setScreenRecSecs(1);
+        setExpanded(false);
+        screenRecTimerRef.current = window.setInterval(() => {
+          setScreenRecSecs((s) => s + 1);
+        }, 1000);
+      } catch {
+        void bridge.pushActivity({
+          id: 'screen-rec-err',
+          title: t('Không thể bắt đầu quay màn hình', 'Could not start screen recording'),
+          subtitle: t('Kiểm tra quyền ghi màn hình của hệ thống', 'Check system screen recording permission'),
+          source: t('Quay màn hình', 'Recorder'),
+          severity: 'warning',
+          priority: 85,
+          ttlMs: 5000,
+        });
+      }
+    },
+    [bridge, t, triggerPetCelebrate],
+  );
+
   const handleExecuteCommand = async (preview: CommandPreview) => {
     playClick();
     if (preview.copyValue) {
@@ -903,6 +1337,20 @@ export function App() {
       void bridge.markAllAiAlertsRead();
     } else if (preview.actionId === 'bell') {
       void toggleAiBell();
+    } else if (preview.actionId === 'pdf') {
+      setActiveTab('tools');
+      setToolsSubTab('pdf');
+    } else if (preview.actionId === 'record') {
+      setActiveTab('tools');
+      setToolsSubTab('studio');
+    } else if (preview.actionId === 'bookmarks') {
+      setActiveTab('tools');
+      setToolsSubTab('bookmarks');
+    } else if (preview.actionId === 'water') {
+      setActiveTab('life');
+      setLifeSubTab('garden');
+    } else if (preview.actionId === 'privacy') {
+      void bridge.updateSettings({ hideFromCapture: !settingsRef.current.hideFromCapture });
     }
   };
 
@@ -1068,16 +1516,33 @@ export function App() {
   const isSoftboxPill =
     softbox.active && effectiveMode !== 'expanded' && !breathingPhase && !ringingAlarm;
 
+  const isLightMode = settings.appearanceMode === 'light';
+  const baseBgColor = isSoftboxPill
+    ? softboxBg
+    : isLightMode
+      ? `rgba(244, 247, 252, ${Math.max(0.84, settings.glassOpacity)})`
+      : `rgba(9, 11, 16, ${settings.glassOpacity})`;
+
+  const customSkinBg =
+    !isSoftboxPill && settings.islandSkin === 'custom' && settings.customSkinDataUrl
+      ? isLightMode
+        ? `linear-gradient(rgba(248, 250, 252, 0.76), rgba(241, 245, 249, 0.84)), url("${settings.customSkinDataUrl}")`
+        : `linear-gradient(rgba(9, 11, 16, 0.54), rgba(9, 11, 16, 0.78)), url("${settings.customSkinDataUrl}")`
+      : undefined;
+
   const shellStyle: CSSProperties = {
     transform: `translate3d(0, 0, 0) scale(${settings.scale})`,
     transformOrigin: 'top center',
-    backgroundColor: isSoftboxPill ? softboxBg : `rgba(9, 11, 16, ${settings.glassOpacity})`,
+    backgroundColor: baseBgColor,
+    ...(customSkinBg
+      ? { backgroundImage: customSkinBg, backgroundSize: 'cover', backgroundPosition: 'center' }
+      : {}),
   };
 
   return (
     <I18nProvider language={settings.language} systemLocale={systemLocale}>
       <div
-        className={`stage-root theme-${settings.theme}`}
+        className={`stage-root theme-${settings.theme} appearance-${settings.appearanceMode} style-${settings.displayStyle}`}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget && expanded && !pinned) {
             setCmdOpen(false);
@@ -1087,7 +1552,7 @@ export function App() {
       >
       <div
         ref={islandRef}
-        className={`island-shell mode-${effectiveMode} ${dragOver ? 'is-drag-over' : ''} ${isSoftboxPill ? 'is-softbox-lit' : ''} ${isAiFlashing ? `is-ai-flashing ai-flash-${activeAiAlert?.status ?? 'running'}` : ''}`}
+        className={`island-shell mode-${effectiveMode} style-${settings.displayStyle} skin-${settings.islandSkin} ${dragOver ? 'is-drag-over' : ''} ${isSoftboxPill ? 'is-softbox-lit' : ''} ${isAiFlashing ? `is-ai-flashing ai-flash-${activeAiAlert?.status ?? 'running'}` : ''}`}
         style={shellStyle}
         onMouseEnter={() => bridge.setPointerPassthrough(false)}
         onMouseLeave={() => {
@@ -1156,8 +1621,16 @@ export function App() {
             timerRemaining={timerRemaining}
             aiMonitor={aiMonitor}
             busyAiAgent={busyAiAgent}
+            bluetooth={bluetooth}
+            petMood={petMood}
+            waterPercent={todayWaterPct}
+            screenRecordingSecs={screenRecActive ? screenRecSecs : 0}
+            onStopScreenRecording={stopScreenRecording}
             onToggleAiBell={() => void toggleAiBell()}
             onDismissAiAlert={handleDismissAiAlert}
+            onNextAiAlert={handleNextAiAlert}
+            onFocusAiAgent={handleFocusAiAgent}
+            onRespondAiAlert={handleRespondAiAlert}
             onOpenAiMonitor={handleOpenAiMonitor}
           />
         ) : (
@@ -1320,8 +1793,28 @@ export function App() {
                 >
                   <span className="ai-pill-agent-tag">{activeAiAlert.agentName}</span>
                   <strong className="ai-toast-title">{activeAiAlert.title}</strong>
-                  <span className="ai-toast-msg">{activeAiAlert.message}</span>
+                  <span className="ai-toast-msg">
+                    {activeAiAlert.command ? `$ ${activeAiAlert.command}` : activeAiAlert.message}
+                  </span>
                 </div>
+                {activeAiAlert.actionable && !activeAiAlert.decision && (
+                  <>
+                    <button
+                      type="button"
+                      className="ai-action-approve-btn"
+                      onClick={() => handleRespondAiAlert(activeAiAlert.id, 'approved')}
+                    >
+                      <Check size={11} /> {t('Duyệt', 'Approve')}
+                    </button>
+                    <button
+                      type="button"
+                      className="ai-action-deny-btn"
+                      onClick={() => handleRespondAiAlert(activeAiAlert.id, 'denied')}
+                    >
+                      <X size={11} />
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   className={`ai-bell-pill-btn ${settings.aiBellEnabled ? 'is-bell-on' : 'is-bell-muted'}`}
@@ -1382,6 +1875,8 @@ export function App() {
                   onResetLyricOffset={() => applyLyricOffset(0)}
                   realFft={realFft}
                   onToggleRealFft={() => setRealFft((v) => !v)}
+                  visualizerTheme={settings.visualizerTheme}
+                  onCycleVisualizerTheme={handleCycleVisualizerTheme}
                   onFocusSource={handleFocusMediaSource}
                   accentPrimary={accentPalette.primary}
                   telemetry={telemetry}
@@ -1423,6 +1918,7 @@ export function App() {
                     if (next.active && !softbox.active) setExpanded(false);
                   }}
                   onPlayClick={playClick}
+                  onCelebrate={() => triggerPetCelebrate(4500)}
                 />
               )}
 
@@ -1495,12 +1991,19 @@ export function App() {
                   subTab={toolsSubTab}
                   onSubTabChange={setToolsSubTab}
                   clipboardItems={clipboardItems}
+                  clipboardSkipSecrets={settings.clipboardSkipSecrets}
+                  bookmarks={bookmarks}
                   activities={activities}
                   plugins={plugins}
                   micMuted={telemetry?.micMuted ?? null}
                   webhookPort={webhookPort}
+                  recordingActive={screenRecActive}
+                  recordingSecs={screenRecSecs}
+                  onStartRecording={startScreenRecording}
+                  onStopRecording={stopScreenRecording}
                   onSimulateWebhook={handleSimulateWebhook}
                   onPlayClick={playClick}
+                  onCelebrate={() => triggerPetCelebrate(4000)}
                 />
               )}
 

@@ -271,6 +271,52 @@ namespace AxiomNative {
         [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
         [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+        private struct PROCESSENTRY32 {
+            public uint dwSize;
+            public uint cntUsage;
+            public uint th32ProcessID;
+            public IntPtr th32DefaultHeapID;
+            public uint th32ModuleID;
+            public uint cntThreads;
+            public uint th32ParentProcessID;
+            public int pcPriClassBase;
+            public uint dwFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string szExeFile;
+        }
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+        [DllImport("kernel32.dll", CharSet = CharSet.Auto)] private static extern bool Process32First(IntPtr hSnapshot, ref PROCESSENTRY32 lppe);
+        [DllImport("kernel32.dll", CharSet = CharSet.Auto)] private static extern bool Process32Next(IntPtr hSnapshot, ref PROCESSENTRY32 lppe);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr hObject);
+
+        private static HashSet<uint> GetAncestorPids(uint startPid) {
+            var set = new HashSet<uint>();
+            if (startPid == 0) return set;
+            set.Add(startPid);
+            var parentMap = new Dictionary<uint, uint>();
+            IntPtr snap = CreateToolhelp32Snapshot(0x00000002, 0); // TH32CS_SNAPPROCESS
+            if (snap == IntPtr.Zero || snap == new IntPtr(-1)) return set;
+            try {
+                var pe = new PROCESSENTRY32 { dwSize = (uint)Marshal.SizeOf(typeof(PROCESSENTRY32)) };
+                if (Process32First(snap, ref pe)) {
+                    do {
+                        parentMap[pe.th32ProcessID] = pe.th32ParentProcessID;
+                    } while (Process32Next(snap, ref pe));
+                }
+            } catch {} finally {
+                CloseHandle(snap);
+            }
+            uint cur = startPid;
+            for (int depth = 0; depth < 8; depth++) {
+                uint parent;
+                if (!parentMap.TryGetValue(cur, out parent) || parent == 0 || parent == cur || set.Contains(parent)) break;
+                set.Add(parent);
+                cur = parent;
+            }
+            return set;
+        }
+
         private static long GetWinLong(IntPtr hwnd, int idx) {
             return IntPtr.Size == 8 ? GetWindowLongPtr64(hwnd, idx).ToInt64() : (long)GetWindowLong32(hwnd, idx);
         }
@@ -367,29 +413,45 @@ namespace AxiomNative {
             return ww >= mw - 2 && wh >= mh - 2 && wr.Left <= mi.rcMonitor.Left + 2 && wr.Top <= mi.rcMonitor.Top + 2;
         }
 
-        private static string MapAppHintToProcess(string appHint) {
-            if (string.IsNullOrWhiteSpace(appHint)) return "";
+        private static string[] MapAppHintToProcesses(string appHint) {
+            if (string.IsNullOrWhiteSpace(appHint)) return new string[0];
             string low = appHint.Trim().ToLowerInvariant();
-            if (low.Contains("chrome")) return "chrome";
-            if (low.Contains("edge") || low.Contains("msedge")) return "msedge";
-            if (low.Contains("firefox")) return "firefox";
-            if (low.Contains("brave")) return "brave";
-            if (low.Contains("opera")) return "opera";
-            if (low.Contains("coccoc")) return "browser";
-            if (low.Contains("spotify")) return "spotify";
-            if (low.Contains("vlc")) return "vlc";
-            if (low.Contains("foobar")) return "foobar2000";
-            if (low.Contains("apple music") || low.Contains("applemusic")) return "applemusic";
-            if (low.Contains("itunes")) return "itunes";
-            if (low.Contains("musicbee")) return "musicbee";
-            if (low.Contains("aimp")) return "aimp";
-            return low.Replace(".exe", "");
+            if (low.Contains("chrome")) return new[] { "chrome" };
+            if (low.Contains("edge") || low.Contains("msedge")) return new[] { "msedge" };
+            if (low.Contains("firefox")) return new[] { "firefox" };
+            if (low.Contains("brave")) return new[] { "brave" };
+            if (low.Contains("opera")) return new[] { "opera" };
+            if (low.Contains("coccoc")) return new[] { "browser" };
+            if (low.Contains("spotify")) return new[] { "spotify" };
+            if (low.Contains("vlc")) return new[] { "vlc" };
+            if (low.Contains("foobar")) return new[] { "foobar2000" };
+            if (low.Contains("apple music") || low.Contains("applemusic")) return new[] { "applemusic" };
+            if (low.Contains("itunes")) return new[] { "itunes" };
+            if (low.Contains("musicbee")) return new[] { "musicbee" };
+            if (low.Contains("aimp")) return new[] { "aimp" };
+            if (low.Contains("antigravity")) return new[] { "antigravity" };
+            if (low.Contains("vscode") || low.Contains("visual studio code") || low.Contains("copilot") || low.Contains("cline") || low.Contains("roo")) {
+                return new[] { "code", "cursor", "windsurf" };
+            }
+            if (low.Contains("cursor")) return new[] { "cursor" };
+            if (low.Contains("windsurf")) return new[] { "windsurf" };
+            if (low.Contains("chatgpt")) return new[] { "chatgpt", "chrome", "msedge", "brave", "opera" };
+            if (low.Contains("claude code")) return new[] { "claude", "windowsterminal", "code", "antigravity", "cursor", "pwsh", "powershell", "cmd" };
+            if (low.Contains("claude")) return new[] { "claude", "chrome", "msedge", "brave" };
+            if (low.Contains("codex")) return new[] { "codex", "antigravity", "code", "windowsterminal", "cursor", "pwsh", "powershell", "cmd" };
+            if (low.Contains("gemini cli")) return new[] { "gemini", "windowsterminal", "code", "antigravity", "cursor", "pwsh", "powershell", "cmd" };
+            if (low.Contains("terminal")) return new[] { "windowsterminal", "pwsh", "powershell", "cmd" };
+            if (low.Contains("vivaldi")) return new[] { "vivaldi" };
+            if (low.Contains("arc")) return new[] { "arc" };
+            return new[] { low.Replace(".exe", "") };
         }
 
-        public static bool FocusMediaWindow(string sourceApp, string trackTitle, uint ignorePid) {
-            string procHint = MapAppHintToProcess(sourceApp);
+        public static bool FocusMediaWindow(string sourceApp, string trackTitle, uint ignorePid, uint targetPid) {
+            string[] procHints = MapAppHintToProcesses(sourceApp);
+            string appLow = (sourceApp ?? "").Trim().ToLowerInvariant();
             string titleClean = (trackTitle ?? "").Trim().ToLowerInvariant();
             string titleShort = titleClean.Length > 18 ? titleClean.Substring(0, 18) : titleClean;
+            HashSet<uint> ancestorPids = GetAncestorPids(targetPid);
             IntPtr bestHwnd = IntPtr.Zero;
             int bestScore = 0;
 
@@ -437,17 +499,36 @@ namespace AxiomNative {
                 }
 
                 int score = 0;
+                if (targetPid != 0 && pid == targetPid) {
+                    score += 260;
+                } else if (ancestorPids.Contains(pid)) {
+                    score += 215;
+                }
+
                 if (!string.IsNullOrEmpty(titleClean) && winLow.Contains(titleClean)) {
                     score += 150;
                 } else if (titleShort.Length >= 4 && winLow.Contains(titleShort)) {
                     score += 115;
                 }
 
-                if (!string.IsNullOrEmpty(procHint) && (procName == procHint || procName.Contains(procHint) || procHint.Contains(procName))) {
-                    score += 60;
+                if (appLow.Length >= 3 && winLow.Contains(appLow)) {
+                    score += 130;
                 }
 
-                if (score > 0 && (winLow.Contains("youtube") || winLow.Contains("spotify") || winLow.Contains("soundcloud") || winLow.Contains("zing") || winLow.Contains("nhaccuatui") || winLow.Contains("music"))) {
+                for (int i = 0; i < procHints.Length; i++) {
+                    string ph = procHints[i];
+                    if (string.IsNullOrEmpty(ph)) continue;
+                    if (procName == ph) {
+                        score += Math.Max(60, 105 - i * 8);
+                        break;
+                    }
+                    if (procName.Contains(ph) || ph.Contains(procName)) {
+                        score += Math.Max(56, 85 - i * 8);
+                        break;
+                    }
+                }
+
+                if (score > 0 && (winLow.Contains("youtube") || winLow.Contains("spotify") || winLow.Contains("soundcloud") || winLow.Contains("zing") || winLow.Contains("nhaccuatui") || winLow.Contains("music") || winLow.Contains("chatgpt") || winLow.Contains("claude") || winLow.Contains("codex"))) {
                     score += 25;
                 }
 
@@ -684,7 +765,8 @@ function Handle-Command($req) {
             $src = if ($payload -and $payload.sourceApp) { [string]$payload.sourceApp } else { '' }
             $ttl = if ($payload -and $payload.title) { [string]$payload.title } else { '' }
             $ign = if ($payload -and $payload.ignorePid) { [uint32]$payload.ignorePid } else { [uint32]0 }
-            $ok = [AxiomNative.WindowProbe]::FocusMediaWindow($src, $ttl, $ign)
+            $tpid = if ($payload -and $payload.targetPid) { [uint32]$payload.targetPid } else { [uint32]0 }
+            $ok = [AxiomNative.WindowProbe]::FocusMediaWindow($src, $ttl, $ign, $tpid)
             return @{ ok = [bool]$ok }
         }
         'media_cmd' {

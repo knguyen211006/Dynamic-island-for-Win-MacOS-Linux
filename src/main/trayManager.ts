@@ -30,6 +30,7 @@ export interface TrayDeps {
   setLanguage: (language: AppLanguage) => Promise<void>;
   toggleAiBell: () => Promise<void>;
   toggleAiMonitor: () => Promise<void>;
+  toggleHideFromCapture: () => Promise<void>;
 }
 
 export class TrayManager {
@@ -153,6 +154,14 @@ export class TrayManager {
       {
         label: tr(lang, 'Chọn màn hình hiển thị', 'Select Display'),
         submenu: displayItems,
+      },
+      {
+        label: tr(lang, 'Ẩn khỏi chụp / quay / chia sẻ màn hình', 'Hide from Screenshots & Screen Share'),
+        type: 'checkbox',
+        checked: settings.hideFromCapture,
+        click: () => {
+          void this.deps.toggleHideFromCapture();
+        },
       },
       {
         label: tr(lang, 'Giám sát AI đang chạy', 'Monitor Running AIs'),

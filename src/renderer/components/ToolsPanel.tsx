@@ -1,11 +1,13 @@
 import {
   Bell,
+  Bookmark,
   Box,
   Camera,
   Check,
   ClipboardList,
   Copy,
   ExternalLink,
+  FileText,
   FolderOpen,
   Mic,
   MicOff,
@@ -14,16 +16,20 @@ import {
   Plug,
   RefreshCw,
   RotateCw,
+  ShieldCheck,
   Skull,
   Sparkles,
   Square,
   Terminal,
   Trash2,
+  Video,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { IslandBridgeApi } from '../../preload';
 import type {
+  BookmarkItem,
+  ClipboardCategory,
   ClipboardItem,
   DockerContainerInfo,
   ListeningPortInfo,
@@ -33,18 +39,28 @@ import type {
   ToolsSubTab,
 } from '../../shared/types';
 import { useI18n } from '../i18n/I18nContext';
+import { BookmarksView } from './BookmarksView';
+import { PdfToolsView } from './PdfToolsView';
+import { ScreenStudioView } from './ScreenStudioView';
 
 interface ToolsPanelProps {
   bridge: IslandBridgeApi;
   subTab: ToolsSubTab;
   onSubTabChange: (tab: ToolsSubTab) => void;
   clipboardItems: ClipboardItem[];
+  clipboardSkipSecrets: boolean;
+  bookmarks: BookmarkItem[];
   activities: LiveActivity[];
   plugins: PluginDefinition[];
   micMuted: boolean | null;
   webhookPort: number;
+  recordingActive: boolean;
+  recordingSecs: number;
+  onStartRecording: (sourceId: string, withSystemAudio: boolean, withMic: boolean) => Promise<void>;
+  onStopRecording: () => void;
   onSimulateWebhook: () => void;
   onPlayClick: () => void;
+  onCelebrate?: () => void;
 }
 
 function formatRelativeAge(ts: number, lang: ResolvedLanguage): string {
@@ -64,16 +80,37 @@ export function ToolsPanel({
   subTab,
   onSubTabChange,
   clipboardItems,
+  clipboardSkipSecrets,
+  bookmarks,
   activities,
   plugins,
   micMuted,
   webhookPort,
+  recordingActive,
+  recordingSecs,
+  onStartRecording,
+  onStopRecording,
   onSimulateWebhook,
   onPlayClick,
+  onCelebrate,
 }: ToolsPanelProps) {
   const { lang, t } = useI18n();
   const [copiedClipId, setCopiedClipId] = useState<string | null>(null);
+  const [clipFilter, setClipFilter] = useState<ClipboardCategory>('all');
   const [copiedCurl, setCopiedCurl] = useState(false);
+
+  const clipCatLabels: Record<ClipboardCategory, string> = {
+    all: t('Tất cả', 'All'),
+    work: t('Công việc', 'Work'),
+    personal: t('Cá nhân', 'Personal'),
+    code: 'Code',
+    other: t('Khác', 'Other'),
+  };
+  const clipCatOrder: Array<Exclude<ClipboardCategory, 'all'>> = ['work', 'personal', 'code', 'other'];
+  const visibleClips =
+    clipFilter === 'all'
+      ? clipboardItems
+      : clipboardItems.filter((c) => c.category === clipFilter);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [camActive, setCamActive] = useState(false);
@@ -155,7 +192,7 @@ export function ToolsPanel({
 
   return (
     <section className="tools-panel">
-      <div className="subtab-strip">
+      <div className="subtab-strip tools-subtab-strip">
         <button
           type="button"
           className={`subtab-btn ${subTab === 'clip' ? 'is-active' : ''}`}
@@ -164,7 +201,37 @@ export function ToolsPanel({
             onSubTabChange('clip');
           }}
         >
-          <ClipboardList size={11} /> {t('Bộ nhớ tạm', 'Clipboard')} ({clipboardItems.length})
+          <ClipboardList size={11} /> {t('Clipboard', 'Clipboard')} ({clipboardItems.length})
+        </button>
+        <button
+          type="button"
+          className={`subtab-btn ${subTab === 'bookmarks' ? 'is-active' : ''}`}
+          onClick={() => {
+            onPlayClick();
+            onSubTabChange('bookmarks');
+          }}
+        >
+          <Bookmark size={11} /> {t('Bookmark', 'Bookmarks')} ({bookmarks.length})
+        </button>
+        <button
+          type="button"
+          className={`subtab-btn ${subTab === 'pdf' ? 'is-active' : ''}`}
+          onClick={() => {
+            onPlayClick();
+            onSubTabChange('pdf');
+          }}
+        >
+          <FileText size={11} /> PDF
+        </button>
+        <button
+          type="button"
+          className={`subtab-btn ${subTab === 'studio' ? 'is-active' : ''}`}
+          onClick={() => {
+            onPlayClick();
+            onSubTabChange('studio');
+          }}
+        >
+          <Video size={11} /> {t('Chụp & Quay', 'Capture')}
         </button>
         <button
           type="button"
@@ -174,7 +241,7 @@ export function ToolsPanel({
             onSubTabChange('camera');
           }}
         >
-          <Camera size={11} /> {t('Gương & Mic', 'Mirror & Mic')}
+          <Camera size={11} /> {t('Gương', 'Mirror')}
         </button>
         <button
           type="button"
@@ -184,7 +251,7 @@ export function ToolsPanel({
             onSubTabChange('dev');
           }}
         >
-          <Terminal size={11} /> {t('Cổng & Docker', 'Ports & Docker')}
+          <Terminal size={11} /> Dev
         </button>
         <button
           type="button"
@@ -194,7 +261,7 @@ export function ToolsPanel({
             onSubTabChange('live');
           }}
         >
-          <Bell size={11} /> Webhook ({activities.length})
+          <Bell size={11} /> Hook ({activities.length})
         </button>
         <button
           type="button"
@@ -204,19 +271,36 @@ export function ToolsPanel({
             onSubTabChange('plugins');
           }}
         >
-          <Plug size={11} /> {t('Mở rộng', 'Plugins')} ({plugins.length})
+          <Plug size={11} /> {t('Plugin', 'Plugins')}
         </button>
       </div>
 
       {subTab === 'clip' && (
         <div className="subpanel-body">
           <div className="shelf-toolbar">
-            <span className="shelf-caption">
-              {t(
-                'Nhấn vào mục bất kỳ để chép lại • Ghim để giữ khi xóa',
-                'Click any item to copy • Pin to keep when clearing',
+            <div className="cat-pill-row">
+              {(['all', 'work', 'personal', 'code', 'other'] as ClipboardCategory[]).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`cat-pill cat-${cat} ${clipFilter === cat ? 'is-active' : ''}`}
+                  onClick={() => {
+                    onPlayClick();
+                    setClipFilter(cat);
+                  }}
+                >
+                  {clipCatLabels[cat]}
+                </button>
+              ))}
+              {clipboardSkipSecrets && (
+                <span
+                  className="clip-ram-badge"
+                  title={t('Lưu RAM riêng tư • Tự bỏ qua mật khẩu & API key • Ctrl+Shift+V dán nhanh', 'RAM-only private • Skips passwords & API keys • Ctrl+Shift+V quick paste')}
+                >
+                  <ShieldCheck size={10} /> RAM
+                </span>
               )}
-            </span>
+            </div>
             {clipboardItems.some((c) => !c.pinned) && (
               <button
                 type="button"
@@ -227,19 +311,19 @@ export function ToolsPanel({
               </button>
             )}
           </div>
-          {clipboardItems.length === 0 ? (
+          {visibleClips.length === 0 ? (
             <div className="shelf-empty">
               <ClipboardList size={20} className="accent-theme" />
               <p>
                 {t(
-                  'Sao chép văn bản ở bất kỳ đâu — lịch sử sẽ tự động đồng bộ tại đây.',
-                  'Copy text anywhere — your clipboard history syncs here automatically.',
+                  'Sao chép chữ hoặc ảnh ở bất kỳ đâu — lưu RAM riêng tư, tự lọc mật khẩu, nhấn Ctrl+Shift+V để mở dán nhanh.',
+                  'Copy text or images anywhere — RAM-only private storage, skips passwords, press Ctrl+Shift+V for quick paste.',
                 )}
               </p>
             </div>
           ) : (
             <div className="shelf-list">
-              {clipboardItems.map((item) => (
+              {visibleClips.map((item) => (
                 <div
                   key={item.id}
                   className="clip-item"
@@ -252,17 +336,51 @@ export function ToolsPanel({
                     }
                   }}
                 >
+                  {item.kind === 'image' && item.imageDataUrl && (
+                    <img src={item.imageDataUrl} alt="" className="clip-img-thumb" />
+                  )}
                   <div className="clip-text-wrap">
-                    <span className="clip-preview" title={item.text}>
+                    <span className="clip-preview" title={item.text || item.preview}>
                       {item.preview}
                     </span>
                     <span className="clip-meta">
+                      <span className={`clip-cat-dot cat-${item.category}`} />
+                      {clipCatLabels[item.category]} •{' '}
                       {copiedClipId === item.id
                         ? t('Đã sao chép!', 'Copied!')
                         : formatRelativeAge(item.copiedAt, lang)}
                     </span>
                   </div>
                   <div className="shelf-item-actions" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      title={t('Đổi thư mục màu', 'Cycle color folder')}
+                      onClick={() => {
+                        const next =
+                          clipCatOrder[
+                            (clipCatOrder.indexOf(item.category) + 1) % clipCatOrder.length
+                          ];
+                        void bridge.setClipboardCategory(item.id, next);
+                      }}
+                    >
+                      {clipCatLabels[item.category]}
+                    </button>
+                    {item.kind === 'image' && item.imageDataUrl && (
+                      <button
+                        type="button"
+                        className="icon-chip"
+                        title={t('Ghim ảnh nổi lên desktop', 'Pin image floating on desktop')}
+                        onClick={() =>
+                          void bridge.pinImageOnDesktop({
+                            dataUrl: item.imageDataUrl!,
+                            title: 'Clipboard Image',
+                          })
+                        }
+                      >
+                        <ExternalLink size={10} />
+                      </button>
+                    )}
                     <button
                       type="button"
                       className={`icon-chip ${item.pinned ? 'is-pinned' : ''}`}
@@ -297,6 +415,29 @@ export function ToolsPanel({
             </div>
           )}
         </div>
+      )}
+
+      {subTab === 'bookmarks' && (
+        <BookmarksView bridge={bridge} bookmarks={bookmarks} onPlayClick={onPlayClick} />
+      )}
+
+      {subTab === 'pdf' && (
+        <PdfToolsView
+          bridge={bridge}
+          onPlayClick={onPlayClick}
+          onSuccessCelebrate={onCelebrate}
+        />
+      )}
+
+      {subTab === 'studio' && (
+        <ScreenStudioView
+          bridge={bridge}
+          recordingActive={recordingActive}
+          recordingSecs={recordingSecs}
+          onStartRecording={onStartRecording}
+          onStopRecording={onStopRecording}
+          onPlayClick={onPlayClick}
+        />
       )}
 
       {subTab === 'camera' && (

@@ -1,0 +1,1097 @@
+/* ============================================================
+   Axiom Island v1.3 — Modular Group A Styles
+   (Light Theme, Notch Mode, Skins, Virtual Pet, PDF Studio,
+    Screen Studio, Rich Clipboard, Bookmarks, Water Garden,
+    Notes Pro, Interactive AI Approve/Deny)
+   ============================================================ */
+
+/* 1. Light Appearance Mode */
+.stage-root.appearance-light {
+  color-scheme: light;
+  --bg-obsidian: rgba(244, 247, 252, 0.94);
+  --bg-card: rgba(15, 23, 42, 0.055);
+  --bg-card-hover: rgba(15, 23, 42, 0.1);
+  --border-hairline: rgba(15, 23, 42, 0.14);
+  --text-primary: #0f172a;
+  --text-secondary: rgba(30, 41, 59, 0.78);
+  --text-muted: rgba(71, 85, 105, 0.72);
+}
+
+.stage-root.appearance-light .island-shell {
+  box-shadow:
+    0 14px 36px rgba(15, 23, 42, 0.18),
+    0 2px 8px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.stage-root.appearance-light .compact-input,
+.stage-root.appearance-light .audio-out-select,
+.stage-root.appearance-light .note-textarea,
+.stage-root.appearance-light .note-title-input {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0f172a;
+}
+
+.stage-root.appearance-light .mini-btn,
+.stage-root.appearance-light .seg-btn,
+.stage-root.appearance-light .toggle-chip,
+.stage-root.appearance-light .subtab-btn,
+.stage-root.appearance-light .icon-chip {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #1e293b;
+}
+
+.stage-root.appearance-light .cmd-modal {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+/* High-contrast Light Mode overrides for badges, pills, toasts & skins */
+.stage-root.appearance-light .tab-count,
+.stage-root.appearance-light .neutral-badge,
+.stage-root.appearance-light .ai-req-counter,
+.stage-root.appearance-light .ai-cat-tag,
+.stage-root.appearance-light .ai-pill-agent-tag {
+  background: rgba(15, 23, 42, 0.1);
+  color: #0f172a;
+}
+
+.stage-root.appearance-light .ai-alert-pill-sub {
+  color: rgba(15, 23, 42, 0.82);
+}
+
+.stage-root.appearance-light .ai-micro-badge,
+.stage-root.appearance-light .ai-status-pill {
+  background: rgba(2, 132, 199, 0.15);
+  border-color: rgba(2, 132, 199, 0.42);
+  color: #0369a1;
+}
+
+.stage-root.appearance-light .ai-status-pill.status-done {
+  background: rgba(5, 150, 105, 0.16);
+  color: #047857;
+}
+
+.stage-root.appearance-light .ai-status-pill.status-waiting {
+  background: rgba(217, 119, 6, 0.18);
+  color: #b45309;
+}
+
+.stage-root.appearance-light .ai-status-pill.status-error {
+  background: rgba(225, 29, 72, 0.16);
+  color: #be123c;
+}
+
+.stage-root.appearance-light .ai-bell-orb {
+  background: rgba(2, 132, 199, 0.16);
+  border-color: rgba(2, 132, 199, 0.55);
+  color: #0369a1;
+}
+
+.stage-root.appearance-light .ai-bell-orb.tone-waiting {
+  background: rgba(217, 119, 6, 0.18);
+  border-color: rgba(217, 119, 6, 0.58);
+  color: #b45309;
+}
+
+.stage-root.appearance-light .ai-bell-orb.tone-done {
+  background: rgba(5, 150, 105, 0.18);
+  border-color: rgba(5, 150, 105, 0.55);
+  color: #047857;
+}
+
+.stage-root.appearance-light .ai-bell-orb.tone-error {
+  background: rgba(225, 29, 72, 0.18);
+  border-color: rgba(225, 29, 72, 0.58);
+  color: #be123c;
+}
+
+.stage-root.appearance-light .ai-bell-pill-btn.is-bell-on {
+  background: rgba(217, 119, 6, 0.16);
+  border-color: rgba(217, 119, 6, 0.5);
+  color: #92400e;
+}
+
+.stage-root.appearance-light .ai-bell-pill-btn.is-bell-muted,
+.stage-root.appearance-light .mini-btn.ai-bell-btn-muted,
+.stage-root.appearance-light .ai-action-deny-btn {
+  background: rgba(225, 29, 72, 0.14);
+  border-color: rgba(225, 29, 72, 0.48);
+  color: #be123c;
+}
+
+.stage-root.appearance-light .mini-btn.ai-bell-btn-on,
+.stage-root.appearance-light .ai-action-approve-btn {
+  background: rgba(5, 150, 105, 0.14);
+  border-color: rgba(5, 150, 105, 0.48);
+  color: #047857;
+}
+
+.stage-root.appearance-light .ai-alert-cmd {
+  background: rgba(15, 23, 42, 0.08);
+  color: #92400e;
+}
+
+.stage-root.appearance-light .pdf-result-banner.is-ok {
+  background: rgba(5, 150, 105, 0.14);
+  border-color: rgba(5, 150, 105, 0.42);
+  color: #047857;
+}
+
+.stage-root.appearance-light .pdf-result-banner.is-err {
+  background: rgba(225, 29, 72, 0.14);
+  border-color: rgba(225, 29, 72, 0.42);
+  color: #be123c;
+}
+
+.stage-root.appearance-light .zen-micro-badge {
+  background: rgba(124, 58, 237, 0.16);
+  color: #5b21b6;
+}
+
+.stage-root.appearance-light .clip-ram-badge {
+  background: rgba(5, 150, 105, 0.14);
+  color: #047857;
+}
+
+.stage-root.appearance-light .swatch.is-selected,
+.stage-root.appearance-light .studio-color-dot.is-active {
+  border-color: #0f172a;
+}
+
+.stage-root.appearance-light .notch-mid-strip {
+  border-left-color: rgba(15, 23, 42, 0.14);
+  border-right-color: rgba(15, 23, 42, 0.14);
+}
+
+.stage-root.appearance-light .note-time-in {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(15, 23, 42, 0.2);
+  color: #0f172a;
+}
+
+.stage-root.appearance-light .cat-pill {
+  border-color: rgba(15, 23, 42, 0.14);
+  background: rgba(15, 23, 42, 0.05);
+}
+
+.stage-root.appearance-light .island-shell.skin-misty {
+  background-image:
+    radial-gradient(120% 90% at 15% 0%, rgba(56, 189, 248, 0.22), transparent 62%),
+    radial-gradient(100% 90% at 85% 100%, rgba(16, 185, 129, 0.18), transparent 60%),
+    linear-gradient(135deg, rgba(236, 246, 255, 0.96), rgba(226, 244, 242, 0.94));
+}
+
+.stage-root.appearance-light .island-shell.skin-cyber {
+  background-image:
+    radial-gradient(110% 80% at 10% 10%, rgba(236, 72, 153, 0.18), transparent 58%),
+    radial-gradient(100% 90% at 90% 90%, rgba(56, 189, 248, 0.22), transparent 58%),
+    linear-gradient(135deg, rgba(245, 238, 255, 0.96), rgba(232, 244, 255, 0.95));
+}
+
+.stage-root.appearance-light .island-shell.skin-sakura {
+  background-image:
+    radial-gradient(110% 95% at 80% 0%, rgba(244, 114, 182, 0.24), transparent 60%),
+    radial-gradient(90% 80% at 15% 100%, rgba(251, 191, 36, 0.14), transparent 55%),
+    linear-gradient(140deg, rgba(255, 241, 246, 0.96), rgba(252, 244, 255, 0.95));
+}
+
+.stage-root.appearance-light .island-shell.skin-forest {
+  background-image:
+    radial-gradient(120% 90% at 25% 0%, rgba(52, 211, 153, 0.22), transparent 62%),
+    radial-gradient(90% 90% at 85% 100%, rgba(20, 184, 166, 0.18), transparent 60%),
+    linear-gradient(135deg, rgba(234, 251, 245, 0.96), rgba(236, 248, 250, 0.95));
+}
+
+/* 2. Notch Display Style */
+.stage-root.style-notch {
+  padding-top: 0;
+}
+
+.island-shell.style-notch {
+  border-top: none;
+  border-top-left-radius: 0 !important;
+  border-top-right-radius: 0 !important;
+}
+
+.notch-mid-strip {
+  gap: 5px;
+  padding: 0 6px;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.notch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+/* 3. Island Background Skins (Curated Presets) */
+.island-shell.skin-misty {
+  background-image:
+    radial-gradient(120% 90% at 15% 0%, rgba(56, 189, 248, 0.28), transparent 62%),
+    radial-gradient(100% 90% at 85% 100%, rgba(16, 185, 129, 0.24), transparent 60%),
+    linear-gradient(135deg, rgba(15, 23, 42, 0.85), rgba(30, 58, 95, 0.78));
+}
+
+.island-shell.skin-cyber {
+  background-image:
+    radial-gradient(110% 80% at 10% 10%, rgba(236, 72, 153, 0.28), transparent 58%),
+    radial-gradient(100% 90% at 90% 90%, rgba(56, 189, 248, 0.3), transparent 58%),
+    linear-gradient(135deg, rgba(17, 12, 34, 0.9), rgba(11, 22, 46, 0.88));
+}
+
+.island-shell.skin-sakura {
+  background-image:
+    radial-gradient(110% 95% at 80% 0%, rgba(244, 114, 182, 0.32), transparent 60%),
+    radial-gradient(90% 80% at 15% 100%, rgba(251, 191, 36, 0.18), transparent 55%),
+    linear-gradient(140deg, rgba(34, 16, 30, 0.88), rgba(20, 14, 28, 0.9));
+}
+
+.island-shell.skin-forest {
+  background-image:
+    radial-gradient(120% 90% at 25% 0%, rgba(52, 211, 153, 0.26), transparent 62%),
+    radial-gradient(90% 90% at 85% 100%, rgba(20, 184, 166, 0.22), transparent 60%),
+    linear-gradient(135deg, rgba(8, 28, 24, 0.9), rgba(10, 20, 26, 0.9));
+}
+
+/* 4. Virtual Pet Animations */
+.island-pet {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.island-pet.mood-idle svg {
+  animation: petBreathe 2.8s ease-in-out infinite;
+}
+
+.island-pet.mood-sleeping svg {
+  animation: petSleep 3.6s ease-in-out infinite;
+}
+
+.island-pet.mood-working svg {
+  animation: petWork 1.1s ease-in-out infinite;
+}
+
+.island-pet.mood-celebrate svg {
+  animation: petBounce 0.55s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes petBreathe {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.94) translateY(0.8px); }
+}
+
+@keyframes petSleep {
+  0%, 100% { transform: scale(0.96, 0.92) translateY(1px); }
+  50% { transform: scale(1.02, 0.96) translateY(0.4px); }
+}
+
+@keyframes petWork {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-1.5px) rotate(3deg); }
+}
+
+@keyframes petBounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-4px) scale(1.08); }
+}
+
+.pet-zzz {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  font-size: 8px;
+  font-weight: 800;
+  color: #93c5fd;
+  pointer-events: none;
+  animation: petFloatUp 2.2s ease-in-out infinite;
+}
+
+.pet-heart {
+  position: absolute;
+  top: -5px;
+  right: -3px;
+  font-size: 9px;
+  color: #fb7185;
+  pointer-events: none;
+  animation: petFloatUp 0.9s ease-out infinite;
+}
+
+@keyframes petFloatUp {
+  0% { opacity: 0; transform: translateY(3px) scale(0.75); }
+  45% { opacity: 1; transform: translateY(-2px) scale(1.05); }
+  100% { opacity: 0; transform: translateY(-7px) scale(0.9); }
+}
+
+/* 5. Interactive AI Approve / Deny / Reply */
+.ai-action-approve-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3.5px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.65);
+  background: rgba(52, 211, 153, 0.22);
+  color: #6ee7b7;
+  font-size: 10.2px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ai-action-approve-btn:hover {
+  background: rgba(52, 211, 153, 0.36);
+}
+
+.ai-action-deny-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3.5px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 113, 133, 0.65);
+  background: rgba(251, 113, 133, 0.2);
+  color: #fecdd3;
+  font-size: 10.2px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ai-action-deny-btn:hover {
+  background: rgba(251, 113, 133, 0.34);
+}
+
+.ai-alert-cmd {
+  display: block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.32);
+  color: #fde68a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-decision-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+}
+
+.ai-reply-in {
+  height: 24px !important;
+  font-size: 10.5px !important;
+  padding: 2px 7px !important;
+}
+
+.ai-decision-tag {
+  font-size: 10px;
+  font-weight: 650;
+  margin-top: 2px;
+}
+
+.ai-decision-tag.is-approved { color: var(--green); }
+.ai-decision-tag.is-denied { color: var(--rose); }
+.ai-decision-tag.is-replied { color: var(--accent); }
+
+/* 6. Screen Recording Live Dot & Media Spectrum Row */
+.rec-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f43f5e;
+  box-shadow: 0 0 10px #f43f5e;
+  animation: recBlink 1s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+@keyframes recBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+.spectrum-pills-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 7. Tools Subtabs, Rich Clipboard & Bookmarks */
+.tools-subtab-strip {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tools-subtab-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.cat-pill-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.cat-pill {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 2.5px 8px;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.cat-pill.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--text-primary);
+}
+
+.clip-cat-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 4px;
+  background: var(--accent);
+}
+
+.clip-cat-dot.cat-work { background: #38bdf8; }
+.clip-cat-dot.cat-personal { background: #f472b6; }
+.clip-cat-dot.cat-code { background: #34d399; }
+.clip-cat-dot.cat-other { background: #fbbf24; }
+
+.clip-img-thumb {
+  width: 44px;
+  height: 30px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
+}
+
+.clip-ram-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 9.5px;
+  font-weight: 650;
+  color: var(--green);
+  background: rgba(52, 211, 153, 0.14);
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+/* 8. Offline PDF & Office Studio */
+.pdf-studio {
+  gap: 8px;
+}
+
+.pdf-result-banner {
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 550;
+}
+
+.pdf-result-banner.is-ok {
+  background: rgba(52, 211, 153, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+}
+
+.pdf-result-banner.is-err {
+  background: rgba(251, 113, 133, 0.16);
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  color: #fecdd3;
+}
+
+.pdf-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+
+.pdf-tool-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 4px;
+  padding: 9px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.pdf-tool-card:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+  border-color: var(--accent-border);
+}
+
+.pdf-tool-card strong {
+  font-size: 11.2px;
+}
+
+.pdf-tool-card span {
+  font-size: 9.8px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.pdf-param-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.pdf-param-card {
+  background: var(--bg-card);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pdf-param-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+/* 9. Screen Capture, Annotate & Recorder Studio */
+.studio-panel {
+  gap: 7px;
+}
+
+.studio-annotate-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.studio-tools-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.studio-text-in {
+  flex: none !important;
+  width: 82px !important;
+  height: 24px !important;
+  font-size: 10.5px !important;
+}
+
+.studio-colors {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 3px;
+}
+
+.studio-color-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.studio-color-dot.is-active {
+  border-color: #ffffff;
+  transform: scale(1.12);
+}
+
+.studio-canvas-wrap {
+  flex: 1;
+  min-height: 0;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.studio-canvas {
+  max-width: 100%;
+  max-height: 100%;
+  cursor: crosshair;
+  display: block;
+}
+
+.studio-record-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 0;
+}
+
+.studio-source-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.studio-source-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 11px;
+  background: var(--bg-card);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.studio-source-card.is-selected {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.studio-source-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 7px;
+}
+
+.studio-record-controls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* 10. Water Garden & Notes Pro */
+.water-garden-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 10px;
+  min-height: 0;
+}
+
+.water-pot-card {
+  background: var(--bg-card);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.water-ml-big {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.water-stage-sub {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.water-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.note-reminder-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.32);
+  font-size: 10.5px;
+}
+
+.note-time-in {
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 10.5px;
+}
+
+.note-checklist-strip {
+  max-height: 54px;
+  overflow-y: auto;
+}
+
+.note-attach-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0;
+}
+
+.note-attach-thumb {
+  position: relative;
+  width: 56px;
+  height: 40px;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
+}
+
+.note-attach-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  cursor: pointer;
+}
+
+.note-attach-del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.72);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* 11. Settings Enhancements */
+.settings-inline-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.segmented-row.two-col {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.segmented-row.four-col {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.skin-picker-row,
+.pet-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.skin-btn,
+.pet-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3.5px 8px !important;
+  font-size: 10.2px !important;
+}
+
+/* 12. Companion Extension Guide, OS Helper & AI Queue Pill */
+.lyrics-source-pill.is-sync-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  cursor: pointer;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.lyrics-source-pill.is-sync-cta:hover {
+  filter: brightness(1.12);
+  transform: translateY(-0.5px);
+}
+
+.sync-guide-drawer {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--accent-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sync-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-primary);
+}
+
+.sync-guide-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sync-guide-steps {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10.3px;
+  color: var(--text-secondary);
+  line-height: 1.38;
+}
+
+.sync-guide-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sync-guide-feedback {
+  margin: 0;
+  font-size: 10.2px;
+  color: #34d399;
+  font-weight: 600;
+}
+
+.ai-queue-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.os-detect-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.companion-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 4px;
+}
+
+.companion-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.companion-tool-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.companion-tool-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.companion-tool-text strong {
+  font-size: 10.2px;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.companion-tool-text span {
+  font-size: 9.3px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.companion-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.companion-hint-text {
+  margin: 0;
+  font-size: 9.8px;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.mac-audio-perm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.appearance-light .sync-guide-drawer {
+  background: rgba(241, 245, 249, 0.94);
+}
+
+.appearance-light .sync-guide-feedback {
+  color: #047857;
+}
+
+.appearance-light .ai-queue-pill-badge {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.appearance-light .companion-tool-chip {
+  background: rgba(15, 23, 42, 0.04);
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+/* 13. Idle Background AI Compact Drawer */
+.ai-idle-bg-wrap {
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+}
+
+.ai-idle-bg-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  font-size: 10px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ai-idle-bg-toggle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-idle-bg-toggle:hover {
+  border-color: var(--accent-border);
+  color: var(--text-primary);
+}
+
+.ai-idle-bg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 5px;
+  max-height: 82px;
+  overflow-y: auto;
+}
+
+.ai-idle-bg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 10px;
+}
+
+.ai-idle-bg-name {
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.appearance-light .ai-idle-bg-wrap {
+  border-top-color: rgba(15, 23, 42, 0.12);
+}
+
+.appearance-light .ai-idle-bg-toggle {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #334155;
+}
+
+.appearance-light .ai-idle-bg-row {
+  background: rgba(15, 23, 42, 0.04);
+}

@@ -10,6 +10,9 @@ files:
   - dist-electron/**/*
   - assets/icon.png
   - package.json
+extraResources:
+  - from: extensions/axiom-youtube-sync
+    to: extensions/axiom-youtube-sync
 asar: true
 win:
   icon: assets/icon.ico
@@ -36,6 +39,11 @@ mac:
   darkModeSupport: true
   extendInfo:
     LSUIElement: true
+    NSCameraUsageDescription: Axiom Island uses the camera for the quick Webcam Mirror tool.
+    NSMicrophoneUsageDescription: Axiom Island uses the microphone for Voice Memos, live audio spectrum, and Screen Recording.
+    NSScreenCaptureUsageDescription: Axiom Island captures the screen and system audio for Screenshot Annotation, Floating Pins, and Screen Recording.
+    NSAudioCaptureUsageDescription: Axiom Island captures internal system audio during Screen Recording via ScreenCaptureKit.
+    NSAppleEventsUsageDescription: Axiom Island controls music playback and reads now-playing metadata from Spotify and Apple Music.
   artifactName: Axiom-Island-macOS-${arch}.${ext}
   target:
     - target: dmg

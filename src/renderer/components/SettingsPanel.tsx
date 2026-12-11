@@ -1,9 +1,32 @@
-import { Download, Globe, RefreshCw, Upload } from 'lucide-react';
+import {
+  Cpu,
+  Download,
+  EyeOff,
+  FolderOpen,
+  Globe,
+  ImagePlus,
+  Palette,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Upload,
+  Wrench,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { IslandBridgeApi } from '../../preload';
 import { resolveLanguage } from '../../shared/i18n';
-import type { AccentTheme, AppLanguage, IslandPosition, IslandSettings } from '../../shared/types';
+import type {
+  AccentTheme,
+  AppLanguage,
+  CompanionStatus,
+  IslandPosition,
+  IslandSettings,
+  IslandSkinPreset,
+  VirtualPetType,
+  VisualizerTheme,
+} from '../../shared/types';
 import { useI18n } from '../i18n/I18nContext';
+import { IslandPet } from './IslandPet';
 
 interface SettingsPanelProps {
   bridge: IslandBridgeApi;
@@ -25,6 +48,16 @@ export function SettingsPanel({
   const [icsDraft, setIcsDraft] = useState(settings.calendarIcsUrl);
   const [shortcutDraft, setShortcutDraft] = useState(settings.toggleShortcut);
   const [statusNote, setStatusNote] = useState('');
+  const [companion, setCompanion] = useState<CompanionStatus | null>(null);
+  const [installingTools, setInstallingTools] = useState(false);
+
+  const reloadCompanion = () => {
+    void bridge.getCompanionStatus().then(setCompanion);
+  };
+
+  useEffect(() => {
+    reloadCompanion();
+  }, [bridge]);
 
   useEffect(() => {
     setCityDraft(settings.weatherCity);
@@ -99,6 +132,256 @@ export function SettingsPanel({
                 onClick={() => patch({ language: opt.id })}
               >
                 {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="setting-card">
+          <span className="setting-label">{t('Giao diện & Kiểu đảo', 'Appearance & Style')}</span>
+          <div className="settings-inline-pair">
+            <div className="segmented-row two-col">
+              <button
+                type="button"
+                className={`seg-btn ${settings.appearanceMode === 'dark' ? 'is-active' : ''}`}
+                onClick={() => patch({ appearanceMode: 'dark' })}
+              >
+                {t('Tối', 'Dark')}
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${settings.appearanceMode === 'light' ? 'is-active' : ''}`}
+                onClick={() => patch({ appearanceMode: 'light' })}
+              >
+                {t('Sáng', 'Light')}
+              </button>
+            </div>
+            <div className="segmented-row two-col">
+              <button
+                type="button"
+                className={`seg-btn ${settings.displayStyle === 'pill' ? 'is-active' : ''}`}
+                onClick={() => patch({ displayStyle: 'pill' })}
+              >
+                Pill
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${settings.displayStyle === 'notch' ? 'is-active' : ''}`}
+                onClick={() => patch({ displayStyle: 'notch' })}
+              >
+                Notch
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="setting-card">
+          <span className="setting-label setting-label-row">
+            <Sparkles size={11} className="accent-theme" />
+            {t('Theme sóng nhạc', 'Music Visualizer')}
+          </span>
+          <div className="segmented-row four-col">
+            {(
+              [
+                { id: 'equalizer', label: 'EQ' },
+                { id: 'neon', label: 'Neon' },
+                { id: 'aurora', label: 'Aurora' },
+                { id: 'waveform', label: 'Wave' },
+              ] as Array<{ id: VisualizerTheme; label: string }>
+            ).map((vt) => (
+              <button
+                key={vt.id}
+                type="button"
+                className={`seg-btn ${settings.visualizerTheme === vt.id ? 'is-active' : ''}`}
+                onClick={() => patch({ visualizerTheme: vt.id })}
+              >
+                {vt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="setting-card setting-card-full">
+          <div className="setting-head-inline">
+            <span className="setting-label setting-label-row">
+              <Cpu size={11} className="accent-theme" />
+              {t('Công cụ hệ điều hành & Tiện ích đồng bộ', 'OS Companion & Live Sync')}
+              {companion && (
+                <span className="os-detect-pill">
+                  {companion.platform === 'darwin'
+                    ? 'macOS'
+                    : companion.platform === 'linux'
+                      ? 'Linux'
+                      : 'Windows'}
+                </span>
+              )}
+            </span>
+            <button
+              type="button"
+              className="icon-chip"
+              title={t('Kiểm tra lại trạng thái hệ thống', 'Recheck OS capabilities')}
+              onClick={() => {
+                onPlayClick();
+                reloadCompanion();
+              }}
+            >
+              <RefreshCw size={10} />
+            </button>
+          </div>
+
+          {companion && (
+            <div className="companion-card-body">
+              <div className="companion-tools-grid">
+                {companion.tools.map((tool) => (
+                  <div key={tool.id} className={`companion-tool-chip mode-${tool.mode}`}>
+                    <span className={`live-dot ${tool.available ? 'severity-success' : 'severity-warning'}`} />
+                    <div className="companion-tool-text">
+                      <strong>{tool.name}</strong>
+                      <span>{tool.detail}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="companion-actions-row">
+                <button
+                  type="button"
+                  data-settings-open-ext-btn="1"
+                  className="mini-btn accent"
+                  onClick={async () => {
+                    onPlayClick();
+                    const res = await bridge.openBundledExtension();
+                    flashStatus(res.message);
+                  }}
+                >
+                  <FolderOpen size={10} />{' '}
+                  {companion.extensionConnected
+                    ? t('Extension YT & AI: ĐÃ NỐI', 'YT & AI Ext: CONNECTED')
+                    : t('Cài Extension YT & Web AI', 'Setup YT & Web AI Ext')}
+                </button>
+
+                {companion.platform === 'darwin' && (
+                  <>
+                    <button
+                      type="button"
+                      className="mini-btn amber-on"
+                      disabled={installingTools}
+                      onClick={async () => {
+                        onPlayClick();
+                        setInstallingTools(true);
+                        try {
+                          const res = await bridge.installOsCompanionTools();
+                          flashStatus(res.message);
+                          reloadCompanion();
+                        } finally {
+                          setInstallingTools(false);
+                        }
+                      }}
+                    >
+                      <Wrench size={10} />{' '}
+                      {installingTools
+                        ? t('Đang cài Homebrew...', 'Installing...')
+                        : t('Cài tối ưu macOS (Loa & Sáng)', 'Install macOS Tools')}
+                    </button>
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      onClick={() => {
+                        onPlayClick();
+                        void bridge.openAudioCaptureSettings();
+                      }}
+                    >
+                      <ShieldCheck size={10} /> {t('Quyền âm thanh macOS', 'macOS Audio Perm')}
+                    </button>
+                  </>
+                )}
+
+                {companion.platform === 'linux' && (
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={async () => {
+                      onPlayClick();
+                      const res = await bridge.installOsCompanionTools();
+                      flashStatus(res.message);
+                    }}
+                  >
+                    <Wrench size={10} /> {t('Chép lệnh cài gói Linux', 'Copy Linux Install Cmd')}
+                  </button>
+                )}
+              </div>
+
+              {companion.installHint && (
+                <p className="companion-hint-text">{companion.installHint}</p>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="setting-card setting-card-full">
+          <span className="setting-label setting-label-row">
+            <Palette size={11} className="accent-violet" />
+            {t('Skin nền đảo', 'Island Skin')}
+          </span>
+          <div className="skin-picker-row">
+            {(
+              [
+                { id: 'none', label: t('Mặc định', 'Default') },
+                { id: 'misty', label: 'Misty' },
+                { id: 'cyber', label: 'Cyber' },
+                { id: 'sakura', label: 'Sakura' },
+                { id: 'forest', label: 'Forest' },
+              ] as Array<{ id: IslandSkinPreset; label: string }>
+            ).map((sk) => (
+              <button
+                key={sk.id}
+                type="button"
+                className={`seg-btn skin-btn ${settings.islandSkin === sk.id ? 'is-active' : ''}`}
+                onClick={() => patch({ islandSkin: sk.id })}
+              >
+                {sk.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={`seg-btn skin-btn ${settings.islandSkin === 'custom' ? 'is-active' : ''}`}
+              onClick={async () => {
+                onPlayClick();
+                const url = await bridge.pickCustomSkinImage();
+                if (url) flashStatus(t('Đã áp dụng ảnh nền đảo!', 'Custom skin applied!'));
+              }}
+            >
+              <ImagePlus size={10} /> {t('Ảnh riêng', 'Custom')}
+            </button>
+          </div>
+        </div>
+
+        <div className="setting-card setting-card-full">
+          <span className="setting-label setting-label-row">
+            {t('Thú ảo trên đảo', 'Virtual Pet')}
+          </span>
+          <div className="pet-picker-row">
+            {(
+              [
+                { id: 'none', label: t('Tắt', 'Off') },
+                { id: 'puff', label: 'Puff' },
+                { id: 'bear', label: 'Bear' },
+                { id: 'mochi', label: 'Mochi' },
+                { id: 'soot', label: 'Soot' },
+                { id: 'fox', label: 'Fox' },
+                { id: 'axolotl', label: 'Axolotl' },
+              ] as Array<{ id: VirtualPetType; label: string }>
+            ).map((pet) => (
+              <button
+                key={pet.id}
+                type="button"
+                className={`seg-btn pet-btn ${settings.petType === pet.id ? 'is-active' : ''}`}
+                onClick={() => patch({ petType: pet.id })}
+              >
+                {pet.id !== 'none' && (
+                  <IslandPet type={pet.id} mood="idle" size={16} interactive={false} />
+                )}
+                <span>{pet.label}</span>
               </button>
             ))}
           </div>
@@ -222,6 +505,23 @@ export function SettingsPanel({
           onClick={() => patch({ aiFlashEnabled: !settings.aiFlashEnabled })}
         >
           {t('Nháy sáng AI', 'AI Flash')}: {settings.aiFlashEnabled ? onText : offText}
+        </button>
+        <button
+          type="button"
+          className={`toggle-chip ${settings.hideFromCapture ? 'is-on' : ''}`}
+          title={t('Ẩn Dynamic Island khi chụp ảnh, quay video hoặc chia sẻ màn hình', 'Exclude Dynamic Island from screenshots, recordings & screen sharing')}
+          onClick={() => patch({ hideFromCapture: !settings.hideFromCapture })}
+        >
+          <EyeOff size={10} /> {t('Ẩn khi chụp/quay', 'Hide Capture')}:{' '}
+          {settings.hideFromCapture ? onText : offText}
+        </button>
+        <button
+          type="button"
+          className={`toggle-chip ${settings.clipboardSkipSecrets ? 'is-on' : ''}`}
+          onClick={() => patch({ clipboardSkipSecrets: !settings.clipboardSkipSecrets })}
+        >
+          {t('Lọc mật khẩu Clip', 'Skip Secrets')}:{' '}
+          {settings.clipboardSkipSecrets ? onText : offText}
         </button>
         <button
           type="button"

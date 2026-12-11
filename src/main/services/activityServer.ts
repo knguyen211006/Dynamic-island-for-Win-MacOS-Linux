@@ -14,6 +14,7 @@ export class LiveActivityWebhookServer {
   private server: http.Server | null = null;
   private activePort: number;
   private mediaSyncHandler: ((payload: BrowserMediaSyncPayload) => void) | null = null;
+  private extensionActivityHandler: (() => void) | null = null;
   private bellToggleHandler: ((enabled: boolean) => Promise<boolean> | boolean) | null = null;
   private getBellEnabled: () => boolean = () => true;
 
@@ -27,6 +28,10 @@ export class LiveActivityWebhookServer {
 
   public onMediaSync(handler: (payload: BrowserMediaSyncPayload) => void): void {
     this.mediaSyncHandler = handler;
+  }
+
+  public onExtensionActivity(handler: () => void): void {
+    this.extensionActivityHandler = handler;
   }
 
   public setBellHooks(
@@ -106,6 +111,7 @@ export class LiveActivityWebhookServer {
           res.end(JSON.stringify({ ok: false, error: 'Invalid media sync payload' }));
           return;
         }
+        this.extensionActivityHandler?.();
         this.mediaSyncHandler?.(body as unknown as BrowserMediaSyncPayload);
         res.statusCode = 200;
         res.end(JSON.stringify({ ok: true }));
@@ -150,6 +156,55 @@ export class LiveActivityWebhookServer {
           ...(this.aiMonitor ? this.aiMonitor.getSnapshot() : { agents: [], alerts: [] }),
         }),
       );
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/ai/outbound') {
+      const agentId = url.searchParams.get('agentId') || undefined;
+      const tabUrl = url.searchParams.get('tabUrl') || undefined;
+      this.extensionActivityHandler?.();
+      const reply = this.aiMonitor?.claimOutboundWebReply(agentId, tabUrl) ?? null;
+      res.statusCode = 200;
+      res.end(JSON.stringify({ ok: true, reply }));
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname.startsWith('/ai/decision/')) {
+      const alertId = decodeURIComponent(url.pathname.slice('/ai/decision/'.length));
+      const result = this.aiMonitor?.getDecision(alertId) ?? { decision: 'pending' };
+      res.statusCode = 200;
+      res.end(JSON.stringify({ ok: true, alertId, ...result }));
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/ai/ask') {
+      try {
+        const body = await this.readJsonBody(req);
+        if (!this.aiMonitor) {
+          res.statusCode = 503;
+          res.end(JSON.stringify({ ok: false, error: 'AI Monitor unavailable' }));
+          return;
+        }
+        const timeoutMs =
+          typeof body.timeoutMs === 'number' && body.timeoutMs >= 5000 ? body.timeoutMs : 120_000;
+        const { agent, alert } = this.aiMonitor.ingestWebhookRequest({
+          ...(body as unknown as AiWebhookPayloadInput),
+          status: 'waiting',
+          actionable: true,
+          ttlMs: Math.max(20_000, timeoutMs),
+        });
+        const decision = await this.aiMonitor.waitForDecision(alert.id, timeoutMs);
+        res.statusCode = 200;
+        res.end(JSON.stringify({ ok: true, agent, alertId: alert.id, ...decision }));
+      } catch (err) {
+        res.statusCode = 400;
+        res.end(
+          JSON.stringify({
+            ok: false,
+            error: err instanceof Error ? err.message : 'Invalid JSON payload',
+          }),
+        );
+      }
       return;
     }
 
@@ -199,20 +254,25 @@ export class LiveActivityWebhookServer {
           res.end(JSON.stringify({ ok: false, error: 'AI Monitor unavailable' }));
           return;
         }
+        if (body.category === 'web-ai' || body.source === 'browser-extension') {
+          this.extensionActivityHandler?.();
+        }
         const { agent, alert } = this.aiMonitor.ingestWebhookRequest(
           body as unknown as AiWebhookPayloadInput,
         );
-        // Mirror into Live Activity queue so Webhook tab & compact pill also reflect it
-        this.queue.push({
-          id: `ai-${agent.id}`,
-          title: alert.title,
-          subtitle: alert.message,
-          source: agent.name,
-          severity: alert.severity,
-          progress: alert.progress,
-          priority: alert.status === 'waiting' || alert.status === 'error' ? 98 : 92,
-          ttlMs: Math.max(5000, (alert.expiresAt ?? Date.now() + 9000) - Date.now()),
-        });
+        // Mirror non-silent AI alerts into Live Activity queue with unique per-alert ID so rapid tasks never overwrite each other
+        if (body.silent !== true) {
+          this.queue.push({
+            id: `ai-${alert.id}`,
+            title: alert.title,
+            subtitle: alert.message,
+            source: agent.name,
+            severity: alert.severity,
+            progress: alert.progress,
+            priority: alert.status === 'waiting' || alert.status === 'error' ? 98 : 92,
+            ttlMs: Math.max(5000, (alert.expiresAt ?? Date.now() + 9000) - Date.now()),
+          });
+        }
         res.statusCode = 201;
         res.end(
           JSON.stringify({

@@ -19,7 +19,12 @@ export interface CommandPreview {
     | 'color'
     | 'ports'
     | 'ai'
-    | 'bell';
+    | 'bell'
+    | 'pdf'
+    | 'record'
+    | 'bookmarks'
+    | 'water'
+    | 'privacy';
   payload?: string;
 }
 
@@ -240,6 +245,36 @@ export function evaluateCommandInput(raw: string, lang: ResolvedLanguage = 'vi')
         id: 'bell',
         title: tr(lang, 'Bật / Tắt chuông thông báo AI', 'Toggle AI Notification Bell'),
         sub: tr(lang, 'Tắt hoặc bật lại âm báo Ting-Ting khi có request AI', 'Mute or unmute Ting-Ting chime for AI alerts'),
+      },
+      {
+        keys: ['pdf', 'office'],
+        id: 'pdf',
+        title: tr(lang, 'Mở bộ công cụ PDF & Văn phòng offline', 'Open Offline PDF & Office Tools'),
+        sub: tr(lang, 'Ảnh→PDF, Gộp, Tách, Xoay, Nén PDF & Office→PDF', 'Image→PDF, Merge, Split, Rotate, Optimize & Office→PDF'),
+      },
+      {
+        keys: ['record', 'quay', 'studio'],
+        id: 'record',
+        title: tr(lang, 'Mở Chụp chú thích & Quay màn hình', 'Open Screen Annotate & Recorder'),
+        sub: tr(lang, 'Chụp vẽ mũi tên, ghim ảnh nổi hoặc quay màn hình', 'Annotate screenshots, pin floating or record screen'),
+      },
+      {
+        keys: ['bookmarks', 'bm', 'thumuc'],
+        id: 'bookmarks',
+        title: tr(lang, 'Mở Bookmark tệp & thư mục', 'Open File & Folder Bookmarks'),
+        sub: tr(lang, 'Truy cập nhanh tệp/thư mục đã ghim', 'Jump to pinned files and folders'),
+      },
+      {
+        keys: ['water', 'nuoc', 'vuon'],
+        id: 'water',
+        title: tr(lang, 'Mở Vườn uống nước (Water Garden)', 'Open Water Garden'),
+        sub: tr(lang, 'Ghi nhận ly nước uống & nuôi cây nở hoa', 'Log water intake & grow your plant'),
+      },
+      {
+        keys: ['privacy', 'anchup', 'shield'],
+        id: 'privacy',
+        title: tr(lang, 'Bật / Tắt Ẩn đảo khi chụp & quay màn hình', 'Toggle Hide Island from Screen Capture'),
+        sub: tr(lang, 'Không để Dynamic Island lọt vào ảnh chụp / share màn hình', 'Prevent Dynamic Island from appearing in screenshots/shares'),
       },
     ];
     const hit = map.find((m) => m.keys.some((k) => k.startsWith(cmd))) ?? map[0];

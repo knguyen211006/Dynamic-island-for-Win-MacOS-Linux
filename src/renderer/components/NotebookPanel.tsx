@@ -1,9 +1,11 @@
 import {
+  Bell,
   Check,
   CheckSquare,
   Copy,
   Download,
   FolderOpen,
+  ImagePlus,
   Mic,
   Pin,
   Play,
@@ -11,6 +13,7 @@ import {
   Search,
   Square,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { IslandBridgeApi } from '../../preload';
@@ -337,6 +340,44 @@ export function NotebookPanel({ bridge, notes, voiceMemos, onPlayClick }: Notebo
                     <button
                       type="button"
                       className="icon-chip"
+                      title={t('Đính kèm ảnh vào ghi chú', 'Attach image to note')}
+                      onClick={async () => {
+                        onPlayClick();
+                        flushPendingSave();
+                        const picked = await bridge.pickLifePhoto();
+                        if (picked?.dataUrl) {
+                          const nextImgs = [...(activeNote.images ?? []), picked.dataUrl].slice(0, 6);
+                          await bridge.updateNote({ id: activeNote.id, images: nextImgs });
+                        }
+                      }}
+                    >
+                      <ImagePlus size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`icon-chip ${activeNote.dailyReminderTime ? 'is-pinned' : ''}`}
+                      title={
+                        activeNote.dailyReminderTime
+                          ? t(
+                              `Nhắc hằng ngày lúc ${activeNote.dailyReminderTime} (Nhấn để tắt)`,
+                              `Daily reminder at ${activeNote.dailyReminderTime} (Click to clear)`,
+                            )
+                          : t('Đặt nhắc nhở hằng ngày (09:00)', 'Set daily reminder (09:00)')
+                      }
+                      onClick={() => {
+                        onPlayClick();
+                        flushPendingSave();
+                        void bridge.updateNote({
+                          id: activeNote.id,
+                          dailyReminderTime: activeNote.dailyReminderTime ? null : '09:00',
+                        });
+                      }}
+                    >
+                      <Bell size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-chip"
                       title={t('Sao chép toàn bộ', 'Copy note')}
                       onClick={async () => {
                         onPlayClick();
@@ -382,9 +423,70 @@ export function NotebookPanel({ bridge, notes, voiceMemos, onPlayClick }: Notebo
                   </div>
                 </div>
 
+                {activeNote.dailyReminderTime && (
+                  <div className="note-reminder-bar">
+                    <Bell size={11} className="accent-amber" />
+                    <span>{t('Nhắc hằng ngày lúc', 'Daily reminder at')}</span>
+                    <input
+                      type="time"
+                      value={activeNote.dailyReminderTime}
+                      onMouseDown={() => bridge.setBlurSuppressed(true)}
+                      onFocus={() => bridge.setBlurSuppressed(true)}
+                      onBlur={() => window.setTimeout(() => bridge.setBlurSuppressed(false), 180)}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (/^\d{2}:\d{2}$/.test(v)) {
+                          void bridge.updateNote({ id: activeNote.id, dailyReminderTime: v });
+                        }
+                      }}
+                      className="note-time-in"
+                    />
+                    <button
+                      type="button"
+                      className="icon-chip"
+                      title={t('Tắt nhắc nhở', 'Clear reminder')}
+                      onClick={() =>
+                        void bridge.updateNote({ id: activeNote.id, dailyReminderTime: null })
+                      }
+                    >
+                      <X size={10} />
+                    </button>
+                  </div>
+                )}
+
+                {activeNote.images && activeNote.images.length > 0 && (
+                  <div className="note-attach-strip">
+                    {activeNote.images.map((imgUrl, idx) => (
+                      <div key={idx} className="note-attach-thumb">
+                        <img
+                          src={imgUrl}
+                          alt=""
+                          onClick={() =>
+                            void bridge.pinImageOnDesktop({
+                              dataUrl: imgUrl,
+                              title: activeNote.title || 'Note Image',
+                            })
+                          }
+                          title={t('Nhấn để ghim ảnh nổi lên desktop', 'Click to pin floating on desktop')}
+                        />
+                        <button
+                          type="button"
+                          className="note-attach-del"
+                          onClick={() => {
+                            const next = (activeNote.images ?? []).filter((_, i) => i !== idx);
+                            void bridge.updateNote({ id: activeNote.id, images: next });
+                          }}
+                        >
+                          <X size={9} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {checklistLines.length > 0 && (
                   <div className="note-checklist-strip">
-                    {checklistLines.slice(0, 4).map(({ text, idx }) => {
+                    {checklistLines.map(({ text, idx }) => {
                       const checked = /^\s*-\s*\[x\]/i.test(text);
                       const label = text.replace(/^\s*-\s*\[[ xX]\]\s+/, '');
                       return (

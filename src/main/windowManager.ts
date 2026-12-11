@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, nativeImage, screen, type Display } from 'electron';
 import { OVERLAY_HEIGHT, OVERLAY_WIDTH } from '../shared/defaults';
-import type { DisplayDescriptor, IslandPosition, IslandRect } from '../shared/types';
+import type { DisplayDescriptor, IslandDisplayStyle, IslandPosition, IslandRect } from '../shared/types';
 import { buildRoundedRectShape } from '../shared/windowShape';
 import type { PlatformAdapter } from './platform';
 
@@ -17,7 +17,11 @@ const INITIAL_PILL_BOUNDS: IslandRect = {
 export class IslandWindowManager {
   private window: BrowserWindow | null = null;
   private activeDisplayId: number | null = null;
+  private cachedDisplay: Display | null = null;
+  private cachedWinBounds: { x: number; y: number } | null = null;
   private position: IslandPosition = 'center';
+  private displayStyle: IslandDisplayStyle = 'pill';
+  private hideFromCapture = false;
   private islandBounds: IslandRect = { ...INITIAL_PILL_BOUNDS };
   private lastShapeKey = '';
   private lastShapeRectCount = 0;
@@ -69,6 +73,21 @@ export class IslandWindowManager {
     if (this.position === pos) return;
     this.position = pos;
     this.reposition();
+  }
+
+  public setDisplayStyle(style: IslandDisplayStyle): void {
+    if (this.displayStyle === style) return;
+    this.displayStyle = style;
+    this.islandBounds = { ...this.islandBounds, flatTop: style === 'notch' };
+    this.reposition();
+    this.applyWindowShape(this.islandBounds, true);
+  }
+
+  public setContentProtection(enabled: boolean): void {
+    this.hideFromCapture = enabled;
+    if (this.window && !this.window.isDestroyed()) {
+      this.window.setContentProtection(enabled);
+    }
   }
 
   public setHoverToPeek(enabled: boolean): void {
@@ -172,6 +191,7 @@ export class IslandWindowManager {
     win.setTitle('');
     win.setAlwaysOnTop(true, 'screen-saver', 1);
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    win.setContentProtection(this.hideFromCapture);
     win.setIgnoreMouseEvents(true, { forward: true });
     this.isIgnoringMouse = true;
     this.window = win;
@@ -283,6 +303,8 @@ export class IslandWindowManager {
           typeof rect.radius === 'number' && Number.isFinite(rect.radius)
             ? Math.max(0, Math.round(rect.radius))
             : undefined,
+        flatTop:
+          typeof rect.flatTop === 'boolean' ? rect.flatTop : this.displayStyle === 'notch',
       };
       this.islandBounds = next;
       this.applyWindowShape(next, false);
@@ -306,11 +328,12 @@ export class IslandWindowManager {
   private applyWindowShape(rect: IslandRect, force: boolean): void {
     if (process.platform !== 'win32' || !this.window || this.window.isDestroyed()) return;
     const r = rect.radius ?? Math.min(Math.floor(rect.width / 2), Math.floor(rect.height / 2));
-    const key = `${rect.x},${rect.y},${rect.width},${rect.height},${r}`;
+    const flatTop = Boolean(rect.flatTop ?? this.displayStyle === 'notch');
+    const key = `${rect.x},${rect.y},${rect.width},${rect.height},${r},${flatTop ? 1 : 0}`;
     if (!force && key === this.lastShapeKey) return;
     this.lastShapeKey = key;
     try {
-      const shapeRects = buildRoundedRectShape({ ...rect, radius: r });
+      const shapeRects = buildRoundedRectShape({ ...rect, radius: r, flatTop });
       this.window.setShape(shapeRects);
       this.lastShapeRectCount = shapeRects.length;
     } catch {
@@ -367,6 +390,7 @@ export class IslandWindowManager {
       width: OVERLAY_WIDTH,
       height: OVERLAY_HEIGHT,
     });
+    this.cachedWinBounds = { x, y };
   }
 
   public dispose(): void {
@@ -394,7 +418,9 @@ export class IslandWindowManager {
   private resolveActiveDisplay(): Display {
     const all = screen.getAllDisplays();
     const found = all.find((d) => d.id === this.activeDisplayId);
-    return found ?? screen.getPrimaryDisplay();
+    const resolved = found ?? screen.getPrimaryDisplay();
+    this.cachedDisplay = resolved;
+    return resolved;
   }
 
   private computeOrigin(display: Display): { x: number; y: number } {
@@ -406,7 +432,10 @@ export class IslandWindowManager {
     } else {
       x = display.bounds.x + (display.bounds.width - OVERLAY_WIDTH) / 2;
     }
-    const y = display.bounds.y + this.adapter.topMarginPx;
+    const y =
+      this.displayStyle === 'notch'
+        ? display.bounds.y
+        : display.bounds.y + this.adapter.topMarginPx;
     return { x: Math.round(x), y: Math.round(y) };
   }
 
@@ -423,17 +452,30 @@ export class IslandWindowManager {
 
   private startCursorWatcher(): void {
     this.stopCursorWatcher();
-    const intervalMs = this.adapter.requiresCursorHitTestFallback ? 26 : 34;
+    const intervalMs = this.adapter.requiresCursorHitTestFallback ? 42 : 50;
+    let lastX = Number.NaN;
+    let lastY = Number.NaN;
+    let lastBoundsKey = '';
+
     this.cursorPollTimer = setInterval(() => {
       if (!this.window || this.window.isDestroyed()) return;
+      if (this.userHidden && !this.hoverToPeek) return;
+
       const cursor = screen.getCursorScreenPoint();
-      const display = this.resolveActiveDisplay();
+      const display = this.cachedDisplay ?? this.resolveActiveDisplay();
+      const boundsKey = `${this.islandBounds.x},${this.islandBounds.y},${this.islandBounds.width},${this.islandBounds.height}`;
+      const moved = cursor.x !== lastX || cursor.y !== lastY;
+      const boundsChanged = boundsKey !== lastBoundsKey;
+      lastX = cursor.x;
+      lastY = cursor.y;
+      lastBoundsKey = boundsKey;
+
+      const winPos = this.cachedWinBounds ?? this.window.getBounds();
 
       // Hover-to-Peek: touching the top 4px edge over the island zone for 260ms wakes/peeks it
       if (this.hoverToPeek) {
-        const winBounds = this.window.getBounds();
         const inHorizontalZone =
-          cursor.x >= winBounds.x + 120 && cursor.x <= winBounds.x + OVERLAY_WIDTH - 120;
+          cursor.x >= winPos.x + 120 && cursor.x <= winPos.x + OVERLAY_WIDTH - 120;
         const touchingTopEdge = cursor.y <= display.bounds.y + 4 && inHorizontalZone;
         if (touchingTopEdge) {
           if (this.topEdgeHoverSince === 0) {
@@ -453,12 +495,11 @@ export class IslandWindowManager {
         }
       }
 
-      if (!this.window.isVisible()) return;
+      if ((!moved && !boundsChanged) || !this.window.isVisible()) return;
 
-      const winBounds = this.window.getBounds();
       const pad = 10;
-      const absLeft = winBounds.x + this.islandBounds.x - pad;
-      const absTop = winBounds.y + this.islandBounds.y - pad;
+      const absLeft = winPos.x + this.islandBounds.x - pad;
+      const absTop = winPos.y + this.islandBounds.y - pad;
       const absRight = absLeft + this.islandBounds.width + pad * 2;
       const absBottom = absTop + this.islandBounds.height + pad * 2;
 
@@ -486,6 +527,8 @@ export class IslandWindowManager {
 
   private bindDisplayEvents(): void {
     const refresh = () => {
+      this.cachedDisplay = null;
+      this.cachedWinBounds = null;
       this.reposition();
       this.emitDisplays(this.getDisplays());
     };
